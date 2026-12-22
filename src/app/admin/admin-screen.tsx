@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { AdminShop } from "./types";
 
 const STATUS_LABELS: Record<AdminShop["status"], string> = {
+  pending: "En attente",
   trial: "Essai",
   active: "Actif",
   grace: "Grâce",
@@ -15,6 +16,7 @@ const STATUS_LABELS: Record<AdminShop["status"], string> = {
 };
 
 const STATUS_CLASSES: Record<AdminShop["status"], string> = {
+  pending: "bg-sky-50 text-sky-700",
   trial: "bg-slate-100 text-slate-700",
   active: "bg-emerald-50 text-emerald-700",
   grace: "bg-amber-50 text-amber-800",
@@ -23,6 +25,16 @@ const STATUS_CLASSES: Record<AdminShop["status"], string> = {
 
 function networkRetryError() {
   return `${NETWORK_ERROR} Réessayez.`;
+}
+
+function slugify(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40);
 }
 
 export function AdminScreen({ initialShops }: { initialShops: AdminShop[] }) {
@@ -66,6 +78,8 @@ export function AdminScreen({ initialShops }: { initialShops: AdminShop[] }) {
         <p className="mt-1 text-3xl font-bold tabular-nums">{monthTotal} DA</p>
       </section>
 
+      <NewShopForm onCreated={reload} />
+
       {reloadError && (
         <p role="alert" className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
           {reloadError}
@@ -89,6 +103,245 @@ export function AdminScreen({ initialShops }: { initialShops: AdminShop[] }) {
   );
 }
 
+function CopyLink({ label, path }: { label: string; path: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${path}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
+  return (
+    <div className="rounded-xl bg-white p-2.5">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <div className="mt-1 flex items-center justify-between gap-2">
+        <p className="truncate font-mono text-xs text-slate-700">{path}</p>
+        <button
+          type="button"
+          onClick={copy}
+          className="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700"
+        >
+          {copied ? "Copié" : "Copier"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NewShopForm({ onCreated }: { onCreated: () => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState("");
+  const [daPerPoint, setDaPerPoint] = useState("10");
+  const [maxOrder, setMaxOrder] = useState("5000");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<{
+    name: string;
+    slug: string;
+  } | null>(null);
+
+  function onNameChange(value: string) {
+    setName(value);
+    if (!slugTouched) setSlug(slugify(value));
+  }
+
+  async function createShop(event: FormEvent) {
+    event.preventDefault();
+    const cleanName = name.trim();
+    const cleanSlug = slug.trim();
+    const cleanEmail = ownerEmail.trim();
+    const daNumber = Number(daPerPoint);
+    const maxNumber = Number(maxOrder);
+    if (cleanName.length < 1 || cleanName.length > 60) {
+      setError("Le nom doit contenir entre 1 et 60 caractères.");
+      return;
+    }
+    if (!/^[a-z0-9-]{3,40}$/.test(cleanSlug)) {
+      setError(frenchError("invalid_slug"));
+      return;
+    }
+    if (!cleanEmail) {
+      setError(frenchError("invalid_email"));
+      return;
+    }
+    if (!/^\d+$/.test(daPerPoint.trim()) || daNumber <= 0) {
+      setError("Le nombre de DA par point doit être un entier positif.");
+      return;
+    }
+    if (!/^\d+$/.test(maxOrder.trim()) || maxNumber <= 0) {
+      setError("Le montant maximum doit être un entier positif.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setCreated(null);
+    try {
+      const { data, error: rpcError } = await createClient().rpc(
+        "admin_create_shop",
+        {
+          p_name: cleanName,
+          p_slug: cleanSlug,
+          p_owner_email: cleanEmail,
+          p_da_per_point: daNumber,
+          p_max_order_da: maxNumber,
+        },
+      );
+      if (rpcError) {
+        setError(
+          isKnownErrorCode(rpcError.message)
+            ? frenchError(rpcError.message)
+            : networkRetryError(),
+        );
+        return;
+      }
+      const result = data as { name: string; slug: string };
+      setCreated({ name: result.name, slug: result.slug });
+      setName("");
+      setSlug("");
+      setSlugTouched(false);
+      setOwnerEmail("");
+      setDaPerPoint("10");
+      setMaxOrder("5000");
+      await onCreated();
+    } catch {
+      setError(networkRetryError());
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="mb-5 rounded-3xl bg-white p-4 shadow-sm">
+      <h2 className="text-sm font-bold">Nouvelle boutique</h2>
+      <form onSubmit={createShop} className="mt-3 space-y-3">
+        <div>
+          <label htmlFor="new-shop-name" className="block text-xs font-medium text-slate-600">
+            Nom
+          </label>
+          <input
+            id="new-shop-name"
+            value={name}
+            onChange={(event) => onNameChange(event.target.value)}
+            maxLength={60}
+            required
+            placeholder="Ex. Café Central"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+          />
+        </div>
+        <div>
+          <label htmlFor="new-shop-slug" className="block text-xs font-medium text-slate-600">
+            Identifiant (slug)
+          </label>
+          <input
+            id="new-shop-slug"
+            value={slug}
+            onChange={(event) => {
+              setSlug(event.target.value);
+              setSlugTouched(true);
+            }}
+            maxLength={40}
+            required
+            placeholder="cafe-central"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+          />
+          <p className="mt-1 text-xs text-slate-500">
+            3 à 40 caractères : minuscules, chiffres et tirets.
+          </p>
+        </div>
+        <div>
+          <label htmlFor="new-shop-email" className="block text-xs font-medium text-slate-600">
+            Email propriétaire (Gmail)
+          </label>
+          <input
+            id="new-shop-email"
+            type="email"
+            value={ownerEmail}
+            onChange={(event) => setOwnerEmail(event.target.value)}
+            required
+            placeholder="nom@gmail.com"
+            className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label htmlFor="new-shop-da" className="block text-xs font-medium text-slate-600">
+              DA par point
+            </label>
+            <input
+              id="new-shop-da"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              value={daPerPoint}
+              onChange={(event) => setDaPerPoint(event.target.value)}
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+          </div>
+          <div>
+            <label htmlFor="new-shop-max" className="block text-xs font-medium text-slate-600">
+              Montant max (DA)
+            </label>
+            <input
+              id="new-shop-max"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              value={maxOrder}
+              onChange={(event) => setMaxOrder(event.target.value)}
+              required
+              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+          </div>
+        </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+        >
+          {busy ? "Création…" : "Créer la boutique"}
+        </button>
+      </form>
+
+      {error && (
+        <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </p>
+      )}
+
+      {created && (
+        <div className="mt-4 rounded-2xl bg-emerald-50 p-3">
+          <p className="text-sm font-semibold text-emerald-900">
+            Boutique créée : {created.name}
+          </p>
+          <p className="mt-1 text-xs text-emerald-800">
+            Le mois gratuit démarre à la première connexion du propriétaire.
+          </p>
+          <div className="mt-3 space-y-2">
+            <CopyLink
+              label="Lien propriétaire"
+              path={`/staff/${encodeURIComponent(created.slug)}`}
+            />
+            <CopyLink
+              label="Lien étudiant"
+              path={`/s/${encodeURIComponent(created.slug)}`}
+            />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function ShopCard({
   shop,
   onReload,
@@ -109,6 +362,7 @@ function ShopCard({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [voidConfirmId, setVoidConfirmId] = useState<string | null>(null);
 
   function startConfirm(event: FormEvent) {
     event.preventDefault();
@@ -185,6 +439,7 @@ function ShopCard({
         );
         return;
       }
+      setVoidConfirmId(null);
       setNotice("Paiement annulé.");
       await onReload();
     } catch {
@@ -217,12 +472,14 @@ function ShopCard({
       <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">
         <div>
           <dt className="text-xs text-slate-500">Jusqu’au</dt>
-          <dd className="font-medium">{formatDate(shop.paid_until)}</dd>
+          <dd className="font-medium">
+            {shop.status === "pending" ? "—" : formatDate(shop.paid_until)}
+          </dd>
         </div>
         <div>
           <dt className="text-xs text-slate-500">Jours restants</dt>
           <dd className="font-medium tabular-nums">
-            {Math.max(0, shop.days_left)}
+            {shop.days_left === null ? "—" : Math.max(0, shop.days_left)}
           </dd>
         </div>
         <div>
@@ -242,7 +499,11 @@ function ShopCard({
         </p>
       )}
 
-      {confirm ? (
+      {shop.status === "pending" ? (
+        <div className="mt-4 rounded-2xl bg-slate-100 p-3 text-sm text-slate-600">
+          En attente de la première connexion du propriétaire invité.
+        </div>
+      ) : confirm ? (
         <div className="mt-4 rounded-2xl bg-slate-100 p-3">
           <p className="text-sm font-semibold">Confirmer le paiement</p>
           <p className="mt-1 text-sm text-slate-600">
@@ -369,16 +630,37 @@ function ShopCard({
                     </p>
                   )}
                 </div>
-                {payment.id === latestPaymentId && (
-                  <button
-                    type="button"
-                    onClick={() => voidPayment(payment.id)}
-                    disabled={voidingId !== null}
-                    className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700 disabled:opacity-60"
-                  >
-                    {voidingId === payment.id ? "…" : "Annuler le paiement"}
-                  </button>
-                )}
+                {payment.id === latestPaymentId &&
+                  (voidConfirmId === payment.id ? (
+                    <div className="flex shrink-0 flex-col gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => voidPayment(payment.id)}
+                        disabled={voidingId !== null}
+                        className="rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white disabled:opacity-60"
+                      >
+                        {voidingId === payment.id
+                          ? "…"
+                          : "Confirmer l’annulation"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setVoidConfirmId(null)}
+                        disabled={voidingId !== null}
+                        className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 disabled:opacity-60"
+                      >
+                        Retour
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setVoidConfirmId(payment.id)}
+                      className="shrink-0 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-700"
+                    >
+                      Annuler le paiement
+                    </button>
+                  ))}
               </li>
             ))}
           </ul>

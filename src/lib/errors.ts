@@ -40,6 +40,13 @@ const MESSAGES: Record<string, string> = {
   payment_not_found: "Paiement introuvable.",
   payment_already_voided: "Ce paiement a déjà été annulé.",
   not_latest_payment: "Seul le dernier paiement non annulé peut être annulé.",
+  invalid_slug:
+    "L’identifiant doit contenir 3 à 40 caractères : lettres minuscules, chiffres et tirets.",
+  slug_taken: "Cet identifiant est déjà utilisé.",
+  invite_not_found: "Aucune invitation propriétaire pour cette boutique.",
+  invite_claimed: "Ce propriétaire a déjà activé son compte.",
+  shop_not_started:
+    "Cette boutique n’est pas encore active : son propriétaire doit d’abord se connecter.",
 };
 
 export const NETWORK_ERROR =

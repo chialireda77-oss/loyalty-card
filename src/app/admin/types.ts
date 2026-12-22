@@ -18,8 +18,9 @@ export type AdminShop = {
   shop_slug: string;
   owner_email: string | null;
   paid_until: string;
-  status: "trial" | "active" | "grace" | "expired";
-  days_left: number;
+  trial_started_at?: string | null;
+  status: "pending" | "trial" | "active" | "grace" | "expired";
+  days_left: number | null;
   payments: AdminPayment[];
   month_total_da: number;
 };

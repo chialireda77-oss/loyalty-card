@@ -11,9 +11,9 @@ INSERT INTO auth.users (id, email) VALUES
 INSERT INTO public.platform_admins (user_id) VALUES
   ('aa000000-0000-0000-0000-000000000001');
 
-INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes) VALUES
-  ('bb000000-0000-0000-0000-000000000001', 'Sub Shop A', 'sub-shop-a', 100, 5000, 0),
-  ('bb000000-0000-0000-0000-000000000002', 'Sub Shop B', 'sub-shop-b', 100, 5000, 0);
+INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes, trial_started_at) VALUES
+  ('bb000000-0000-0000-0000-000000000001', 'Sub Shop A', 'sub-shop-a', 100, 5000, 0, now()),
+  ('bb000000-0000-0000-0000-000000000002', 'Sub Shop B', 'sub-shop-b', 100, 5000, 0, now());
 
 INSERT INTO public.staff (id, user_id, shop_id, role, active) VALUES
   ('cc000000-0000-0000-0000-000000000001', 'aa000000-0000-0000-0000-000000000002', 'bb000000-0000-0000-0000-000000000001', 'owner', true),
