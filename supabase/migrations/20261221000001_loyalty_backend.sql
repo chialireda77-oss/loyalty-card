@@ -4,6 +4,8 @@ create table public.shops (
   slug text not null unique,
   da_per_point integer not null check (da_per_point > 0),
   max_order_da integer not null check (max_order_da > 0),
+  min_earn_interval_minutes integer not null default 60
+    check (min_earn_interval_minutes >= 0),
   created_at timestamptz not null default now()
 );
 
@@ -21,13 +23,20 @@ create table public.staff (
 create table public.cards (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references public.shops(id) on delete restrict,
-  name text not null,
-  phone text not null,
+  user_id uuid not null references auth.users(id) on delete restrict,
+  name text not null check (char_length(name) between 1 and 60),
   card_code text not null unique,
-  access_token text not null unique,
   created_at timestamptz not null default now(),
-  unique (shop_id, phone),
+  unique (shop_id, user_id),
   unique (id, shop_id)
+);
+
+create table public.redeem_tokens (
+  token text primary key,
+  card_id uuid not null unique references public.cards(id) on delete restrict,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
 );
 
 create table public.rewards (
@@ -78,11 +87,25 @@ create table public.point_transactions (
       or type = 'reversal'
     ),
   constraint point_transactions_amount_check
-    check (amount_da is null or amount_da > 0)
+    check (amount_da is null or amount_da > 0),
+  constraint point_transactions_request_id_check
+    check (
+      (
+        type = 'reversal'
+        and request_id = 'reversal:' || reverses_id::text
+      )
+      or (
+        type in ('earn', 'redeem')
+        and request_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      )
+    )
 );
 
 create index point_transactions_card_created_idx
   on public.point_transactions (card_id, created_at desc, id desc);
+create index point_transactions_card_earn_idx
+  on public.point_transactions (card_id, created_at desc)
+  where type = 'earn';
 create index point_transactions_shop_created_idx
   on public.point_transactions (shop_id, created_at desc, id desc);
 create index point_transactions_reward_idx
@@ -97,6 +120,7 @@ create index staff_user_idx on public.staff (user_id);
 alter table public.shops enable row level security;
 alter table public.staff enable row level security;
 alter table public.cards enable row level security;
+alter table public.redeem_tokens enable row level security;
 alter table public.rewards enable row level security;
 alter table public.point_transactions enable row level security;
 
@@ -194,33 +218,44 @@ create policy point_transactions_select_staff on public.point_transactions
     )
   );
 
-revoke all on table public.shops, public.staff, public.cards, public.rewards, public.point_transactions
+revoke all on table
+  public.shops,
+  public.staff,
+  public.cards,
+  public.redeem_tokens,
+  public.rewards,
+  public.point_transactions
   from public, anon, authenticated;
 
 grant select on public.staff to authenticated;
-grant select, update (name, slug, da_per_point, max_order_da) on public.shops to authenticated;
-grant select (id, shop_id, name, phone, card_code, created_at) on public.cards to authenticated;
+grant select, update (name, slug, da_per_point, max_order_da, min_earn_interval_minutes)
+  on public.shops to authenticated;
+grant select (id, shop_id, name, card_code, created_at) on public.cards to authenticated;
 grant select (id, shop_id, name, cost, active, created_at) on public.rewards to authenticated;
 grant insert (shop_id, name, cost, active) on public.rewards to authenticated;
 grant update (name, cost, active) on public.rewards to authenticated;
 grant delete on public.rewards to authenticated;
 grant select on public.point_transactions to authenticated;
 
-create function public.register_card(p_shop_slug text, p_name text, p_phone text)
+create function public.register_card(p_shop_slug text, p_name text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_shop_id uuid;
   v_name text := btrim(coalesce(p_name, ''));
-  v_phone text := btrim(coalesce(p_phone, ''));
   v_card_code text;
-  v_access_token text;
+  v_card record;
 begin
-  if v_name = '' or v_phone = '' then
-    raise exception 'invalid_input' using errcode = '22023';
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if char_length(v_name) < 1 or char_length(v_name) > 60 then
+    raise exception 'invalid_name' using errcode = '22023';
   end if;
 
   select id into v_shop_id from public.shops where slug = p_shop_slug;
@@ -228,41 +263,55 @@ begin
     raise exception 'shop_not_found' using errcode = 'P0002';
   end if;
 
-  if exists (select 1 from public.cards where shop_id = v_shop_id and phone = v_phone) then
-    raise exception 'already_registered' using errcode = '23505';
+  select c.id, c.card_code, c.name
+    into v_card
+  from public.cards c
+  where c.shop_id = v_shop_id and c.user_id = v_user_id;
+
+  if found then
+    return jsonb_build_object('card_code', v_card.card_code, 'name', v_card.name);
   end if;
 
   v_card_code := upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 16));
-  v_access_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
 
-  begin
-    insert into public.cards (shop_id, name, phone, card_code, access_token)
-    values (v_shop_id, v_name, v_phone, v_card_code, v_access_token);
-  exception when unique_violation then
-    raise exception 'already_registered' using errcode = '23505';
-  end;
+  insert into public.cards (shop_id, user_id, name, card_code)
+  values (v_shop_id, v_user_id, v_name, v_card_code)
+  on conflict (shop_id, user_id) do nothing
+  returning id, card_code, name into v_card;
 
-  return jsonb_build_object('card_code', v_card_code, 'access_token', v_access_token);
+  if not found then
+    select c.id, c.card_code, c.name
+      into v_card
+    from public.cards c
+    where c.shop_id = v_shop_id and c.user_id = v_user_id;
+  end if;
+
+  return jsonb_build_object('card_code', v_card.card_code, 'name', v_card.name);
 end;
 $$;
 
-create function public.get_my_card(p_access_token text)
+create function public.get_my_card(p_shop_slug text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
+  v_user_id uuid := auth.uid();
   v_card record;
   v_balance bigint;
   v_rewards jsonb;
   v_transactions jsonb;
 begin
-  select c.id, c.shop_id, s.name as shop_name
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  select c.id, c.shop_id, c.card_code, c.name, s.name as shop_name
     into v_card
   from public.cards c
   join public.shops s on s.id = c.shop_id
-  where c.access_token = p_access_token;
+  where s.slug = p_shop_slug and c.user_id = v_user_id;
 
   if not found then
     raise exception 'card_not_found' using errcode = 'P0002';
@@ -310,11 +359,57 @@ begin
   left join public.rewards rw on rw.id = t.reward_id;
 
   return jsonb_build_object(
+    'card_code', v_card.card_code,
+    'name', v_card.name,
     'shop_name', v_card.shop_name,
     'balance', v_balance,
     'rewards', v_rewards,
     'transactions', v_transactions
   );
+end;
+$$;
+
+create function public.create_redeem_token(p_shop_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_card record;
+  v_locked_card_id uuid;
+  v_token text;
+  v_expires_at timestamptz;
+begin
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  select c.id, c.shop_id
+    into v_card
+  from public.cards c
+  join public.shops s on s.id = c.shop_id
+  where s.slug = p_shop_slug and c.user_id = v_user_id;
+
+  if not found then
+    raise exception 'card_not_found' using errcode = 'P0002';
+  end if;
+
+  select c.id into v_locked_card_id from public.cards c where c.id = v_card.id for update;
+
+  v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
+  v_expires_at := now() + interval '5 minutes';
+
+  insert into public.redeem_tokens (token, card_id, expires_at)
+  values (v_token, v_card.id, v_expires_at)
+  on conflict (card_id) do update
+    set token = excluded.token,
+        expires_at = excluded.expires_at,
+        used_at = null,
+        created_at = now();
+
+  return jsonb_build_object('redeem_token', v_token, 'expires_at', v_expires_at);
 end;
 $$;
 
@@ -353,7 +448,7 @@ begin
 end;
 $$;
 
-create function public.earn_points(p_card_code text, p_amount_da integer, p_request_id text)
+create function public.earn_points(p_card_code text, p_amount_da integer, p_request_id uuid)
 returns jsonb
 language plpgsql
 security definer
@@ -367,7 +462,7 @@ declare
   v_points integer;
   v_tx record;
 begin
-  if p_request_id is null or btrim(p_request_id) = '' then
+  if p_request_id is null then
     raise exception 'invalid_request_id' using errcode = '22023';
   end if;
 
@@ -393,7 +488,7 @@ begin
     raise exception 'not_authorized' using errcode = '42501';
   end if;
 
-  select sh.da_per_point, sh.max_order_da
+  select sh.da_per_point, sh.max_order_da, sh.min_earn_interval_minutes
     into v_shop
   from public.shops sh
   where sh.id = v_card.shop_id;
@@ -404,29 +499,54 @@ begin
 
   select c.id into v_locked_card_id from public.cards c where c.id = v_card.id for update;
 
+  v_tx := null;
   select * into v_tx
   from public.point_transactions
-  where shop_id = v_card.shop_id and request_id = p_request_id;
+  where shop_id = v_card.shop_id and request_id = p_request_id::text;
 
   if found then
-    return jsonb_build_object(
-      'id', v_tx.id,
-      'type', v_tx.type,
-      'points', v_tx.points,
-      'amount_da', v_tx.amount_da,
-      'reward_id', v_tx.reward_id,
-      'reverses_id', v_tx.reverses_id,
-      'created_at', v_tx.created_at
-    );
+    if v_tx.card_id = v_card.id
+      and v_tx.type = 'earn'
+      and v_tx.amount_da is not distinct from p_amount_da then
+      return jsonb_build_object(
+        'id', v_tx.id,
+        'type', v_tx.type,
+        'points', v_tx.points,
+        'amount_da', v_tx.amount_da,
+        'reward_id', v_tx.reward_id,
+        'reverses_id', v_tx.reverses_id,
+        'created_at', v_tx.created_at
+      );
+    else
+      raise exception 'request_id_conflict' using errcode = 'P0001';
+    end if;
+  end if;
+
+  if v_shop.min_earn_interval_minutes > 0 then
+    if exists (
+      select 1
+      from public.point_transactions t
+      where t.card_id = v_card.id
+        and t.type = 'earn'
+        and t.created_at > now() - (v_shop.min_earn_interval_minutes * interval '1 minute')
+        and not exists (
+          select 1
+          from public.point_transactions r
+          where r.reverses_id = t.id
+        )
+    ) then
+      raise exception 'earn_too_soon' using errcode = 'P0001';
+    end if;
   end if;
 
   v_points := p_amount_da / v_shop.da_per_point;
 
+  v_tx := null;
   insert into public.point_transactions (
     shop_id, card_id, type, points, amount_da, staff_id, request_id
   )
   values (
-    v_card.shop_id, v_card.id, 'earn', v_points, p_amount_da, v_staff.id, p_request_id
+    v_card.shop_id, v_card.id, 'earn', v_points, p_amount_da, v_staff.id, p_request_id::text
   )
   on conflict (shop_id, request_id) do nothing
   returning * into v_tx;
@@ -434,7 +554,13 @@ begin
   if not found then
     select * into v_tx
     from public.point_transactions
-    where shop_id = v_card.shop_id and request_id = p_request_id;
+    where shop_id = v_card.shop_id and request_id = p_request_id::text;
+  end if;
+
+  if v_tx.card_id is distinct from v_card.id
+    or v_tx.type is distinct from 'earn'
+    or v_tx.amount_da is distinct from p_amount_da then
+    raise exception 'request_id_conflict' using errcode = 'P0001';
   end if;
 
   return jsonb_build_object(
@@ -450,10 +576,9 @@ end;
 $$;
 
 create function public.redeem_reward(
-  p_card_code text,
+  p_redeem_token text,
   p_reward_id uuid,
-  p_phone_last4 text,
-  p_request_id text
+  p_request_id uuid
 )
 returns jsonb
 language plpgsql
@@ -461,61 +586,89 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_card record;
+  v_token record;
   v_locked_card_id uuid;
   v_staff record;
   v_reward record;
   v_balance bigint;
   v_tx record;
 begin
-  if p_request_id is null or btrim(p_request_id) = '' then
+  if p_request_id is null then
     raise exception 'invalid_request_id' using errcode = '22023';
   end if;
 
-  select c.id, c.shop_id, c.phone
-    into v_card
-  from public.cards c
-  where c.card_code = p_card_code;
+  if p_redeem_token is null or btrim(p_redeem_token) = '' then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
+  end if;
+
+  select rt.token, rt.card_id, rt.expires_at, rt.used_at, c.shop_id
+    into v_token
+  from public.redeem_tokens rt
+  join public.cards c on c.id = rt.card_id
+  where rt.token = p_redeem_token;
 
   if not found then
-    raise exception 'card_not_found' using errcode = 'P0002';
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
   end if;
 
   select s.id, s.role
     into v_staff
   from public.staff s
-  where s.user_id = auth.uid() and s.shop_id = v_card.shop_id and s.active;
+  where s.user_id = auth.uid() and s.shop_id = v_token.shop_id and s.active;
 
   if not found then
     raise exception 'not_authorized' using errcode = '42501';
   end if;
 
-  select c.id into v_locked_card_id from public.cards c where c.id = v_card.id for update;
+  select c.id into v_locked_card_id from public.cards c where c.id = v_token.card_id for update;
 
-  select * into v_tx
-  from public.point_transactions
-  where shop_id = v_card.shop_id and request_id = p_request_id;
+  v_token := null;
+  select rt.token, rt.card_id, rt.expires_at, rt.used_at, c.shop_id
+    into v_token
+  from public.redeem_tokens rt
+  join public.cards c on c.id = rt.card_id
+  where rt.token = p_redeem_token
+  for update of rt;
 
-  if found then
-    return jsonb_build_object(
-      'id', v_tx.id,
-      'type', v_tx.type,
-      'points', v_tx.points,
-      'amount_da', v_tx.amount_da,
-      'reward_id', v_tx.reward_id,
-      'reverses_id', v_tx.reverses_id,
-      'created_at', v_tx.created_at
-    );
+  if not found then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
   end if;
 
-  if p_phone_last4 is null or right(v_card.phone, 4) <> p_phone_last4 then
-    raise exception 'wrong_phone_last4' using errcode = '22023';
+  v_tx := null;
+  select * into v_tx
+  from public.point_transactions
+  where shop_id = v_token.shop_id and request_id = p_request_id::text;
+
+  if found then
+    if v_tx.card_id = v_token.card_id
+      and v_tx.type = 'redeem'
+      and v_tx.reward_id is not distinct from p_reward_id then
+      return jsonb_build_object(
+        'id', v_tx.id,
+        'type', v_tx.type,
+        'points', v_tx.points,
+        'amount_da', v_tx.amount_da,
+        'reward_id', v_tx.reward_id,
+        'reverses_id', v_tx.reverses_id,
+        'created_at', v_tx.created_at
+      );
+    else
+      raise exception 'request_id_conflict' using errcode = 'P0001';
+    end if;
+  end if;
+
+  if v_token.used_at is not null then
+    raise exception 'redeem_token_used' using errcode = 'P0001';
+  end if;
+
+  if v_token.expires_at <= now() then
+    raise exception 'redeem_token_expired' using errcode = 'P0001';
   end if;
 
   select r.id, r.cost, r.active
     into v_reward
   from public.rewards r
-  where r.id = p_reward_id and r.shop_id = v_card.shop_id;
+  where r.id = p_reward_id and r.shop_id = v_token.shop_id;
 
   if not found then
     raise exception 'reward_not_found' using errcode = 'P0002';
@@ -528,17 +681,18 @@ begin
   select coalesce(sum(points), 0)
     into v_balance
   from public.point_transactions
-  where card_id = v_card.id;
+  where card_id = v_token.card_id;
 
   if v_balance < v_reward.cost then
     raise exception 'insufficient_balance' using errcode = 'P0001';
   end if;
 
+  v_tx := null;
   insert into public.point_transactions (
     shop_id, card_id, type, points, reward_id, staff_id, request_id
   )
   values (
-    v_card.shop_id, v_card.id, 'redeem', -v_reward.cost, v_reward.id, v_staff.id, p_request_id
+    v_token.shop_id, v_token.card_id, 'redeem', -v_reward.cost, v_reward.id, v_staff.id, p_request_id::text
   )
   on conflict (shop_id, request_id) do nothing
   returning * into v_tx;
@@ -546,7 +700,23 @@ begin
   if not found then
     select * into v_tx
     from public.point_transactions
-    where shop_id = v_card.shop_id and request_id = p_request_id;
+    where shop_id = v_token.shop_id and request_id = p_request_id::text;
+  end if;
+
+  if v_tx.card_id is distinct from v_token.card_id
+    or v_tx.type is distinct from 'redeem'
+    or v_tx.reward_id is distinct from p_reward_id then
+    raise exception 'request_id_conflict' using errcode = 'P0001';
+  end if;
+
+  update public.redeem_tokens
+  set used_at = now()
+  where token = p_redeem_token
+    and card_id = v_token.card_id
+    and used_at is null;
+
+  if not found then
+    raise exception 'redeem_token_used' using errcode = 'P0001';
   end if;
 
   return jsonb_build_object(
@@ -651,16 +821,18 @@ begin
 end;
 $$;
 
-revoke all on function public.register_card(text, text, text) from public, anon, authenticated;
+revoke all on function public.register_card(text, text) from public, anon, authenticated;
 revoke all on function public.get_my_card(text) from public, anon, authenticated;
+revoke all on function public.create_redeem_token(text) from public, anon, authenticated;
 revoke all on function public.lookup_card(text) from public, anon, authenticated;
-revoke all on function public.earn_points(text, integer, text) from public, anon, authenticated;
-revoke all on function public.redeem_reward(text, uuid, text, text) from public, anon, authenticated;
+revoke all on function public.earn_points(text, integer, uuid) from public, anon, authenticated;
+revoke all on function public.redeem_reward(text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.reverse_transaction(uuid) from public, anon, authenticated;
 
-grant execute on function public.register_card(text, text, text) to anon;
-grant execute on function public.get_my_card(text) to anon;
+grant execute on function public.register_card(text, text) to authenticated;
+grant execute on function public.get_my_card(text) to authenticated;
+grant execute on function public.create_redeem_token(text) to authenticated;
 grant execute on function public.lookup_card(text) to authenticated;
-grant execute on function public.earn_points(text, integer, text) to authenticated;
-grant execute on function public.redeem_reward(text, uuid, text, text) to authenticated;
+grant execute on function public.earn_points(text, integer, uuid) to authenticated;
+grant execute on function public.redeem_reward(text, uuid, uuid) to authenticated;
 grant execute on function public.reverse_transaction(uuid) to authenticated;
