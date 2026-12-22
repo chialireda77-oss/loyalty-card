@@ -10,7 +10,13 @@ import { isInAppBrowser } from "@/lib/in-app-browser";
 import { createClient } from "@/lib/supabase/server";
 import { loadTransactionRows } from "@/lib/transactions";
 import { StaffScreen } from "./staff-screen";
-import type { Reward, Shop, StaffMember, StaffRole } from "./types";
+import type {
+  Reward,
+  Shop,
+  StaffMember,
+  StaffRole,
+  Subscription,
+} from "./types";
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -115,6 +121,7 @@ async function StaffGate({ params, searchParams }: Props) {
   );
   let initialRewards: Reward[] = [];
   let initialStaff: StaffMember[] = [];
+  let initialSubscription: Subscription | null = null;
   if (staffRow.role === "owner") {
     const { data: rewardsData } = await supabase
       .from("rewards")
@@ -127,6 +134,10 @@ async function StaffGate({ params, searchParams }: Props) {
       p_shop_slug: slug,
     });
     initialStaff = (staffData ?? []) as StaffMember[];
+    const { data: subscriptionData } = await supabase.rpc("get_subscription", {
+      p_shop_slug: slug,
+    });
+    initialSubscription = (subscriptionData as Subscription) ?? null;
   }
 
   return (
@@ -139,6 +150,7 @@ async function StaffGate({ params, searchParams }: Props) {
       initialTransactions={initialTransactions}
       initialRewards={initialRewards}
       initialStaff={initialStaff}
+      initialSubscription={initialSubscription}
     />
   );
 }

@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 function safeNext(value: string | null) {
   if (!value) return null;
-  if (value === "/mes-cartes") return value;
+  if (value === "/mes-cartes" || value === "/admin") return value;
   return /^\/(?:s|staff)\/[^/?#\\\s]+$/.test(value) ? value : null;
 }
 

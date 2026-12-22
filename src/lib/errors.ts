@@ -35,6 +35,11 @@ const MESSAGES: Record<string, string> = {
   cannot_change_owner: "Le propriétaire ne peut pas être modifié.",
   invalid_email: "Saisissez une adresse email valide.",
   invalid_input: "Données invalides.",
+  subscription_expired:
+    "L’abonnement de la boutique a expiré. L’ajout de points est bloqué.",
+  payment_not_found: "Paiement introuvable.",
+  payment_already_voided: "Ce paiement a déjà été annulé.",
+  not_latest_payment: "Seul le dernier paiement non annulé peut être annulé.",
 };
 
 export const NETWORK_ERROR =

@@ -7,7 +7,13 @@ import { Pos } from "./pos";
 import { RewardsPanel } from "./rewards-panel";
 import { ShopPanel } from "./shop-panel";
 import { StaffPanel } from "./staff-panel";
-import type { Reward, Shop, StaffMember, StaffRole } from "./types";
+import type {
+  Reward,
+  Shop,
+  StaffMember,
+  StaffRole,
+  Subscription,
+} from "./types";
 
 type Tab = "pos" | "rewards" | "staff" | "shop";
 
@@ -20,6 +26,7 @@ export function StaffScreen({
   initialTransactions,
   initialRewards,
   initialStaff,
+  initialSubscription,
 }: {
   slug: string;
   initialShop: Shop;
@@ -29,9 +36,17 @@ export function StaffScreen({
   initialTransactions: TransactionRow[];
   initialRewards: Reward[];
   initialStaff: StaffMember[];
+  initialSubscription: Subscription | null;
 }) {
   const [shop, setShop] = useState(initialShop);
   const [tab, setTab] = useState<Tab>("pos");
+  const subscription = role === "owner" ? initialSubscription : null;
+  const daysLeft = subscription ? Math.max(0, subscription.days_left) : 0;
+  const subscriptionWarning =
+    subscription !== null &&
+    subscription.status !== "expired" &&
+    subscription.status !== "grace" &&
+    subscription.days_left <= 7;
 
   const tabs: { id: Tab; label: string }[] =
     role === "owner"
@@ -57,6 +72,41 @@ export function StaffScreen({
           Se déconnecter
         </SignOutButton>
       </header>
+
+      {subscription && (
+        <section
+          className={`mb-4 rounded-2xl px-4 py-3 text-sm shadow-sm ${
+            subscription.status === "expired"
+              ? "bg-red-50 text-red-800"
+              : subscription.status === "grace" || subscriptionWarning
+                ? "bg-amber-50 text-amber-900"
+                : "bg-white text-slate-700"
+          }`}
+        >
+          {subscription.status === "expired" ? (
+            <p className="font-semibold">
+              L’abonnement de la boutique a expiré. L’ajout de points est
+              bloqué. Contactez l’administrateur pour le renouveler.
+            </p>
+          ) : subscription.status === "grace" ? (
+            <p className="font-semibold">
+              L’abonnement est arrivé à échéance — période de grâce en cours.
+              Renouvelez pour éviter le blocage.
+            </p>
+          ) : (
+            <p className="font-semibold">
+              {daysLeft > 0
+                ? `Abonnement : ${daysLeft} jour${daysLeft > 1 ? "s" : ""} restant${daysLeft > 1 ? "s" : ""}.`
+                : "Abonnement : dernier jour."}
+            </p>
+          )}
+          {subscriptionWarning && (
+            <p className="mt-1 text-xs">
+              Renouvelez bientôt pour éviter le blocage de l’ajout de points.
+            </p>
+          )}
+        </section>
+      )}
 
       <nav className="mb-5 flex gap-1.5 overflow-x-auto pb-1">
         {tabs.map((item) => (

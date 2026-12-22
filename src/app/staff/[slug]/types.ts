@@ -34,3 +34,9 @@ export type RedeemLookup = {
   balance: number;
   rewards: { id: string; name: string; cost: number }[];
 };
+
+export type Subscription = {
+  paid_until: string;
+  status: "trial" | "active" | "grace" | "expired";
+  days_left: number;
+};
