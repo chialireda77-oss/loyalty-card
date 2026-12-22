@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { NETWORK_ERROR, frenchError } from "@/lib/errors";
+import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
-import { NETWORK_ERROR, frenchError } from "./errors";
 import { QrCode } from "./qr-code";
 import type { CardData, Transaction } from "./types";
 
@@ -13,32 +14,6 @@ function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-function formatDate(iso: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso);
-  if (!match) return "";
-  let year = Number(match[1]);
-  let month = Number(match[2]);
-  let day = Number(match[3]);
-  let hours = Number(match[4]) + 1;
-  const minutes = match[5];
-  if (hours >= 24) {
-    hours -= 24;
-    day += 1;
-    const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-    const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if (day > daysInMonth[month - 1]) {
-      day = 1;
-      month += 1;
-      if (month > 12) {
-        month = 1;
-        year += 1;
-      }
-    }
-  }
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(day)}/${pad(month)} ${pad(hours)}:${minutes}`;
 }
 
 function transactionTitle(transaction: Transaction) {

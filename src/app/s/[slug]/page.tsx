@@ -2,19 +2,19 @@ import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
+import { GoogleSignInButton } from "@/components/google-sign-in";
+import { frenchError } from "@/lib/errors";
+import { isInAppBrowser } from "@/lib/in-app-browser";
 import { createClient } from "@/lib/supabase/server";
 import { CardScreen } from "./card-screen";
-import { frenchError } from "./errors";
-import { GoogleSignInButton, NameForm } from "./forms";
+import { NameForm } from "./forms";
 import type { CardData } from "./types";
 
 type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
-
-const IN_APP_BROWSER =
-  /Instagram|FBAN|FBAV|FB_IAB|FBIOS|Messenger|musical_ly|TikTok|Bytedance|trill/i;
 
 export default function Page({ params, searchParams }: Props) {
   return (
@@ -55,7 +55,7 @@ async function StudentScreen({ params, searchParams }: Props) {
 
   const shopName = (shopData as { name: string }).name;
 
-  if (IN_APP_BROWSER.test(userAgent)) {
+  if (isInAppBrowser(userAgent)) {
     return <InAppBrowserNotice shopName={shopName} />;
   }
 
@@ -118,33 +118,6 @@ function ErrorScreen({ slug, message }: { slug: string; message: string }) {
   );
 }
 
-function InAppBrowserNotice({ shopName }: { shopName: string }) {
-  return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">
-      <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-        {shopName}
-      </p>
-      <h1 className="mt-2 text-2xl font-bold">
-        Ouvrez ce lien dans Chrome ou Safari
-      </h1>
-      <p className="mt-3 text-slate-600">
-        Vous êtes dans le navigateur intégré à Instagram, Facebook ou TikTok.
-        Pour utiliser votre carte de fidélité, ouvrez ce lien dans votre
-        navigateur.
-      </p>
-      <ul className="mt-4 space-y-2 text-sm text-slate-700">
-        <li className="rounded-xl bg-white p-3">
-          <strong>iPhone :</strong> appuyez sur ⋯ puis « Ouvrir dans Safari ».
-        </li>
-        <li className="rounded-xl bg-white p-3">
-          <strong>Android :</strong> appuyez sur ⋮ puis « Ouvrir dans le
-          navigateur ».
-        </li>
-      </ul>
-    </div>
-  );
-}
-
 function SignedOut({
   slug,
   shopName,
@@ -172,7 +145,7 @@ function SignedOut({
         </p>
       )}
       <div className="mt-6">
-        <GoogleSignInButton slug={slug} />
+        <GoogleSignInButton next={`/s/${slug}`} />
       </div>
     </div>
   );
