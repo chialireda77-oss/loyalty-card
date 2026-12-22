@@ -8,7 +8,9 @@ import { createClient } from "@/lib/supabase/client";
 import { QrCode } from "./qr-code";
 import type { CardData, Transaction } from "./types";
 
-type RedeemToken = { token: string; expiresAt: string };
+type RedeemToken = { token: string; deadline: number };
+
+const REDEEM_TTL_MS = 5 * 60 * 1000;
 
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -111,9 +113,13 @@ export function CardScreen({
         }
         setError(frenchError(rpcError.message));
       } else if (data) {
-        const result = data as { redeem_token: string; expires_at: string };
-        setRedeem({ token: result.redeem_token, expiresAt: result.expires_at });
-        setNow(Date.now());
+        const result = data as { redeem_token: string };
+        const receivedAt = Date.now();
+        setRedeem({
+          token: result.redeem_token,
+          deadline: receivedAt + REDEEM_TTL_MS,
+        });
+        setNow(receivedAt);
         setView("redeem");
       }
     } catch {
@@ -139,7 +145,7 @@ export function CardScreen({
   const remaining = redeem
     ? Math.max(
         0,
-        Math.min(300, Math.ceil((Date.parse(redeem.expiresAt) - now) / 1000)),
+        Math.min(300, Math.ceil((redeem.deadline - now) / 1000)),
       )
     : 0;
 

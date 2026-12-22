@@ -40,6 +40,11 @@ const MESSAGES: Record<string, string> = {
 export const NETWORK_ERROR =
   "Impossible de contacter le serveur. Vérifiez votre connexion et réessayez.";
 
+export function isKnownErrorCode(message?: string | null) {
+  const code = message?.trim();
+  return Boolean(code && MESSAGES[code]);
+}
+
 export function frenchError(message?: string | null) {
   const code = message?.trim();
   return (code && MESSAGES[code]) || "Une erreur est survenue. Réessayez.";

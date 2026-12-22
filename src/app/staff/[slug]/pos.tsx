@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState, type FormEvent } from "react";
-import { NETWORK_ERROR, frenchError } from "@/lib/errors";
+import { useCallback, useState, type FormEvent } from "react";
+import { NETWORK_ERROR, frenchError, isKnownErrorCode } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
+import { requestIdFor, settleRequest, type PendingRequest } from "@/lib/rpc-request";
 import { createClient } from "@/lib/supabase/client";
 import {
   loadTransactionRows,
@@ -10,6 +11,10 @@ import {
 } from "@/lib/transactions";
 import { QrScanner } from "./qr-scanner";
 import type { RedeemLookup, Shop, StaffRole } from "./types";
+
+function networkRetryError() {
+  return `${NETWORK_ERROR} Cliquez sur « Réessayer ».`;
+}
 
 function normalizeCardCode(raw: string) {
   return raw.trim().replace(/^c:/i, "").trim().toUpperCase();
@@ -61,7 +66,7 @@ export function Pos({
   const [amount, setAmount] = useState("");
   const [earnBusy, setEarnBusy] = useState(false);
   const [earnMessage, setEarnMessage] = useState<string | null>(null);
-  const earnRequestRef = useRef<{ key: string; id: string } | null>(null);
+  const [earnPending, setEarnPending] = useState<PendingRequest | null>(null);
 
   const [tokenInput, setTokenInput] = useState("");
   const [redeem, setRedeem] = useState<RedeemLookup | null>(null);
@@ -69,7 +74,9 @@ export function Pos({
   const [redeemBusy, setRedeemBusy] = useState(false);
   const [redeemMessage, setRedeemMessage] = useState<string | null>(null);
   const [redeemingId, setRedeemingId] = useState<string | null>(null);
-  const redeemRequestRef = useRef<{ key: string; id: string } | null>(null);
+  const [redeemPending, setRedeemPending] = useState<PendingRequest | null>(
+    null,
+  );
 
   const [transactions, setTransactions] =
     useState<TransactionRow[]>(initialTransactions);
@@ -119,16 +126,19 @@ export function Pos({
       });
       if (error) {
         setCard(null);
-        setCardError(frenchError(error.message));
+        setCardError(
+          isKnownErrorCode(error.message)
+            ? frenchError(error.message)
+            : networkRetryError(),
+        );
         return;
       }
       const result = data as { name: string; balance: number };
       setCard({ code, name: result.name, balance: result.balance });
       setCardCodeInput(code);
-      earnRequestRef.current = null;
     } catch {
       setCard(null);
-      setCardError(NETWORK_ERROR);
+      setCardError(networkRetryError());
     } finally {
       setCardBusy(false);
     }
@@ -144,6 +154,8 @@ export function Pos({
   const previewPoints = amountIsValid
     ? Math.floor(amountNumber / shop.da_per_point)
     : 0;
+  const earnKey = card ? `${card.code}:${amountNumber}` : "";
+  const earnCanRetry = Boolean(card && earnPending?.key === earnKey);
 
   async function earn(event: FormEvent) {
     event.preventDefault();
@@ -160,22 +172,33 @@ export function Pos({
     setCardError(null);
     setEarnMessage(null);
     const key = `${card.code}:${amountNumber}`;
-    if (!earnRequestRef.current || earnRequestRef.current.key !== key) {
-      earnRequestRef.current = { key, id: crypto.randomUUID() };
-    }
+    const { id, pending: nextPending } = requestIdFor(
+      earnPending,
+      key,
+      () => crypto.randomUUID(),
+    );
+    setEarnPending(nextPending);
     try {
       const supabase = createClient();
       const { data, error } = await supabase.rpc("earn_points", {
         p_card_code: card.code,
         p_amount_da: amountNumber,
-        p_request_id: earnRequestRef.current.id,
+        p_request_id: id,
       });
       if (error) {
-        earnRequestRef.current = null;
-        setCardError(frenchError(error.message));
+        const businessError = isKnownErrorCode(error.message);
+        setEarnPending(
+          settleRequest(
+            nextPending,
+            businessError ? "business_error" : "unknown_error",
+          ),
+        );
+        setCardError(
+          businessError ? frenchError(error.message) : networkRetryError(),
+        );
         return;
       }
-      earnRequestRef.current = null;
+      setEarnPending(settleRequest(nextPending, "success"));
       const tx = data as { points: number };
       setEarnMessage(
         `${tx.points} ${tx.points > 1 ? "points ajoutés" : "point ajouté"} à ${card.name}.`,
@@ -192,7 +215,7 @@ export function Pos({
       }
       await loadTransactions();
     } catch {
-      setCardError(NETWORK_ERROR);
+      setCardError(networkRetryError());
     } finally {
       setEarnBusy(false);
     }
@@ -214,7 +237,11 @@ export function Pos({
       });
       if (error) {
         setRedeem(null);
-        setRedeemError(frenchError(error.message));
+        setRedeemError(
+          isKnownErrorCode(error.message)
+            ? frenchError(error.message)
+            : networkRetryError(),
+        );
         return;
       }
       const result = data as {
@@ -229,10 +256,9 @@ export function Pos({
         rewards: result.rewards,
       });
       setTokenInput(token);
-      redeemRequestRef.current = null;
     } catch {
       setRedeem(null);
-      setRedeemError(NETWORK_ERROR);
+      setRedeemError(networkRetryError());
     } finally {
       setRedeemBusy(false);
     }
@@ -249,21 +275,32 @@ export function Pos({
     setRedeemError(null);
     setRedeemMessage(null);
     const key = `${redeem.token}:${reward.id}`;
-    if (!redeemRequestRef.current || redeemRequestRef.current.key !== key) {
-      redeemRequestRef.current = { key, id: crypto.randomUUID() };
-    }
+    const { id, pending: nextPending } = requestIdFor(
+      redeemPending,
+      key,
+      () => crypto.randomUUID(),
+    );
+    setRedeemPending(nextPending);
     try {
       const { error } = await createClient().rpc("redeem_reward", {
         p_redeem_token: redeem.token,
         p_reward_id: reward.id,
-        p_request_id: redeemRequestRef.current.id,
+        p_request_id: id,
       });
       if (error) {
-        redeemRequestRef.current = null;
-        setRedeemError(frenchError(error.message));
+        const businessError = isKnownErrorCode(error.message);
+        setRedeemPending(
+          settleRequest(
+            nextPending,
+            businessError ? "business_error" : "unknown_error",
+          ),
+        );
+        setRedeemError(
+          businessError ? frenchError(error.message) : networkRetryError(),
+        );
         return;
       }
-      redeemRequestRef.current = null;
+      setRedeemPending(settleRequest(nextPending, "success"));
       setRedeemMessage(
         `${reward.name} échangé (-${reward.cost} points) pour ${redeem.name}.`,
       );
@@ -272,7 +309,7 @@ export function Pos({
       await loadTransactions();
       await refreshCardPreview();
     } catch {
-      setRedeemError(NETWORK_ERROR);
+      setRedeemError(networkRetryError());
     } finally {
       setRedeemingId(null);
     }
@@ -287,7 +324,11 @@ export function Pos({
         p_transaction_id: tx.id,
       });
       if (error) {
-        setTxError(frenchError(error.message));
+        setTxError(
+          isKnownErrorCode(error.message)
+            ? frenchError(error.message)
+            : networkRetryError(),
+        );
         return;
       }
       const result = data as { points: number };
@@ -297,7 +338,7 @@ export function Pos({
       await loadTransactions();
       await refreshCardPreview();
     } catch {
-      setTxError(NETWORK_ERROR);
+      setTxError(networkRetryError());
     } finally {
       setReversingId(null);
     }
@@ -422,9 +463,11 @@ export function Pos({
               >
                 {earnBusy
                   ? "Enregistrement…"
-                  : previewPoints > 0
-                    ? `Ajouter ${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
-                    : "Ajouter des points"}
+                  : earnCanRetry
+                    ? "Réessayer"
+                    : previewPoints > 0
+                      ? `Ajouter ${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
+                      : "Ajouter des points"}
               </button>
             </form>
           </div>
@@ -509,7 +552,12 @@ export function Pos({
                         disabled={Boolean(redeemingId)}
                         className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
                       >
-                        {redeemingId === reward.id ? "…" : "Échanger"}
+                        {redeemingId === reward.id
+                          ? "…"
+                          : redeemPending?.key ===
+                              `${redeem.token}:${reward.id}`
+                            ? "Réessayer"
+                            : "Échanger"}
                       </button>
                     ) : (
                       <span className="shrink-0 text-xs font-medium text-slate-400">
