@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Loyalty Card",
-  description: "QR loyalty cards for fast food shops",
+  title: "Carte de fidélité",
+  description: "Cartes de fidélité QR pour les commerces",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    <html lang="fr">
       <body>{children}</body>
     </html>
   );
