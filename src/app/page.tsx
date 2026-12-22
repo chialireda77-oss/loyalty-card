@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function Home() {
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
@@ -24,7 +26,13 @@ export default function Home() {
             équipe.
           </li>
         </ul>
-        <p className="mt-6 text-sm text-slate-500">
+        <Link
+          href="/mes-cartes"
+          className="mt-6 block rounded-2xl bg-slate-900 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]"
+        >
+          Mes cartes
+        </Link>
+        <p className="mt-4 text-sm text-slate-500">
           Un lien de boutique vous a été partagé ? Ouvrez-le directement pour
           accéder à votre carte.
         </p>

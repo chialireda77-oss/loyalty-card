@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
@@ -149,6 +150,16 @@ export function CardScreen({
       )
     : 0;
 
+  const rewards = [...card.rewards].sort(
+    (a, b) => a.cost - b.cost || a.name.localeCompare(b.name),
+  );
+  const available = rewards.filter((reward) => reward.cost <= card.balance);
+  const upcoming = rewards.filter((reward) => reward.cost > card.balance);
+  const nextReward = upcoming[0];
+  const progress = nextReward
+    ? Math.min(100, Math.round((card.balance / nextReward.cost) * 100))
+    : 100;
+
   if (view === "redeem" && redeem) {
     const expired = remaining <= 0;
     return (
@@ -227,6 +238,14 @@ export function CardScreen({
 
   return (
     <div className="mx-auto w-full max-w-md px-4 pb-10 pt-5">
+      <div className="mb-3">
+        <Link
+          href="/mes-cartes"
+          className="inline-flex items-center rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm"
+        >
+          ← Mes cartes
+        </Link>
+      </div>
       <header className="mb-5 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -295,24 +314,87 @@ export function CardScreen({
         <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
           Récompenses
         </h2>
-        {card.rewards.length === 0 ? (
+        {rewards.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">
             Aucune récompense disponible pour le moment.
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
-            {card.rewards.map((reward) => (
-              <li
-                key={reward.id}
-                className="flex items-center justify-between gap-3 px-4 py-3"
-              >
-                <span className="text-sm font-medium">{reward.name}</span>
-                <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-semibold tabular-nums">
-                  {reward.cost} pts
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            {nextReward && (
+              <div className="mt-2 rounded-2xl bg-white p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-sm font-medium">
+                    Encore {nextReward.cost - card.balance} pts pour{" "}
+                    {nextReward.name}
+                  </span>
+                  <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
+                    {progress}%
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-valuemin={0}
+                  aria-valuemax={nextReward.cost}
+                  aria-valuenow={card.balance}
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
+                >
+                  <div
+                    className="h-full rounded-full bg-emerald-500"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {available.length > 0 && (
+              <div className="mt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
+                  Disponible
+                </h3>
+                <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
+                  {available.map((reward) => (
+                    <li
+                      key={reward.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <span className="text-sm font-medium">{reward.name}</span>
+                      <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-emerald-700">
+                        {reward.cost} pts
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {upcoming.length > 0 && (
+              <div className="mt-4">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Bientôt
+                </h3>
+                <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
+                  {upcoming.map((reward) => (
+                    <li
+                      key={reward.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium">
+                          {reward.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Encore {reward.cost - card.balance} pts
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-semibold tabular-nums">
+                        {reward.cost} pts
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </section>
 

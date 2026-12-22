@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 
 function safeNext(value: string | null) {
-  return value && /^\/(?:s|staff)\/[^/?#\\\s]+$/.test(value) ? value : null;
+  if (!value) return null;
+  if (value === "/mes-cartes") return value;
+  return /^\/(?:s|staff)\/[^/?#\\\s]+$/.test(value) ? value : null;
 }
 
 export async function GET(request: Request) {
