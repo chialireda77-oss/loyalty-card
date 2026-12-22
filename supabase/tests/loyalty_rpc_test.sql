@@ -16,7 +16,7 @@ INSERT INTO public.redeem_tokens (token, card_id, expires_at) VALUES
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS dblink;
-SELECT plan(185);
+SELECT plan(261);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'owner-a@test.local'),
@@ -30,7 +30,8 @@ INSERT INTO auth.users (id, email) VALUES
   ('12121212-1212-1212-1212-121212121212', 'student-4@test.local'),
   ('14141414-1414-1414-1414-141414141414', 'student-new@test.local'),
   ('15151515-1515-1515-1515-151515151515', 'student-b1@test.local'),
-  ('16161616-1616-1616-1616-161616161616', 'student-b2@test.local');
+  ('16161616-1616-1616-1616-161616161616', 'student-b2@test.local'),
+  ('17171717-1717-1717-1717-171717171717', 'new-cashier@test.local');
 
 INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes) VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Shop A', 'shop-a', 100, 5000, 0);
@@ -50,7 +51,8 @@ INSERT INTO public.cards (id, shop_id, user_id, name, card_code) VALUES
   ('c0000000-0000-0000-0000-000000000002', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '99999999-9999-9999-9999-999999999999', 'Student A2', 'CODE-A2'),
   ('c0000000-0000-0000-0000-000000000004', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '12121212-1212-1212-1212-121212121212', 'Student A4', 'CODE-A4'),
   ('c0000000-0000-0000-0000-000000000006', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '15151515-1515-1515-1515-151515151515', 'Student B', 'CODE-B1'),
-  ('c0000000-0000-0000-0000-000000000007', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '16161616-1616-1616-1616-161616161616', 'Student B2', 'CODE-B2');
+  ('c0000000-0000-0000-0000-000000000007', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '16161616-1616-1616-1616-161616161616', 'Student B2', 'CODE-B2'),
+  ('c0000000-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Cashier Card', 'CODE-STAFF');
 
 INSERT INTO public.rewards (id, shop_id, name, cost, active) VALUES
   ('d0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Fries', 30, true),
@@ -122,6 +124,33 @@ SELECT throws_ok(
   $$ SELECT public.reverse_transaction('f0000000-0000-0000-0000-000000000003'::uuid) $$,
   '42501', 'permission denied for function reverse_transaction',
   'anon cannot execute reverse_transaction'
+);
+SELECT throws_ok(
+  $$ SELECT public.lookup_redeem_token('token') $$,
+  '42501', 'permission denied for function lookup_redeem_token',
+  'anon cannot execute lookup_redeem_token'
+);
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-a') $$,
+  '42501', 'permission denied for function list_staff',
+  'anon cannot execute list_staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'new-cashier@test.local') $$,
+  '42501', 'permission denied for function add_cashier',
+  'anon cannot execute add_cashier'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000004'::uuid, false) $$,
+  '42501', 'permission denied for function set_staff_active',
+  'anon cannot execute set_staff_active'
+);
+SELECT public.get_shop('shop-a') AS anon_shop \gset
+SELECT ok((:'anon_shop'::jsonb) = '{"name":"Shop A"}'::jsonb, 'anon get_shop returns only shop name');
+SELECT throws_ok(
+  $$ SELECT public.get_shop('missing-shop') $$,
+  'P0002', 'shop_not_found',
+  'get_shop rejects unknown shop'
 );
 SELECT throws_ok(
   $$ SELECT * FROM public.cards $$,
@@ -209,6 +238,23 @@ SELECT throws_ok(
   '42501', 'permission denied for table point_transactions',
   'student cannot insert transactions directly'
 );
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-a') $$,
+  '42501', 'not_authorized',
+  'student cannot list staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'new-cashier@test.local') $$,
+  '42501', 'not_authorized',
+  'student cannot add cashier'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000004'::uuid, false) $$,
+  '42501', 'not_authorized',
+  'student cannot change staff active'
+);
+SELECT public.get_shop('shop-b') AS student_shop \gset
+SELECT ok((:'student_shop'::jsonb) = '{"name":"Shop B"}'::jsonb, 'authenticated get_shop returns only shop name');
 
 SELECT public.create_redeem_token('shop-a') AS s1_token0 \gset
 SELECT ok(
@@ -222,6 +268,11 @@ SELECT is(
   'redeem token expires in 5 minutes'
 );
 SELECT (:'s1_token0'::jsonb)->>'redeem_token' AS s1_token0_val \gset
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_token0_val'),
+  '42501', 'not_authorized',
+  'student cannot lookup redeem token'
+);
 SELECT throws_ok(
   format($$ SELECT public.redeem_reward(%L, 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000105') $$, :'s1_token0_val'),
   '42501', 'not_authorized',
@@ -308,6 +359,33 @@ SET LOCAL request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","r
 SELECT public.lookup_card('CODE-A1') AS lookup_a1 \gset
 SELECT is((:'lookup_a1'::jsonb)->>'name', 'Student A', 'cashier can look up own shop card name');
 SELECT is((:'lookup_a1'::jsonb)->>'balance', '0', 'cashier sees starting balance');
+SELECT throws_ok(
+  $$ SELECT public.earn_points('CODE-STAFF', 1000, '10000000-0000-0000-0000-000000000126') $$,
+  'P0001', 'own_card',
+  'staff cannot earn on own card'
+);
+SELECT public.create_redeem_token('shop-a') AS staff_card_token \gset
+SELECT (:'staff_card_token'::jsonb)->>'redeem_token' AS staff_card_token_val \gset
+SELECT throws_ok(
+  format($$ SELECT public.redeem_reward(%L, 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000127') $$, :'staff_card_token_val'),
+  'P0001', 'own_card',
+  'staff cannot redeem on own card'
+);
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-a') $$,
+  '42501', 'not_authorized',
+  'cashier cannot list staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'new-cashier@test.local') $$,
+  '42501', 'not_authorized',
+  'cashier cannot add cashier'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000004'::uuid, false) $$,
+  '42501', 'not_authorized',
+  'cashier cannot change staff active'
+);
 
 SELECT public.earn_points('CODE-A1', 1500, '10000000-0000-0000-0000-000000000001') AS ea_earn_1 \gset
 SELECT ok(
@@ -458,7 +536,26 @@ SELECT throws_ok(
 SET LOCAL request.jwt.claims = '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}';
 SELECT public.create_redeem_token('shop-a') AS s1_tok3 \gset
 SELECT (:'s1_tok3'::jsonb)->>'redeem_token' AS s1_tok3_val \gset
+SET LOCAL request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+SELECT public.redeem_reward(:'s1_tok2_val', 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000004') AS redeem_1_retry_after_qr \gset
+SELECT is(:'redeem_1_retry_after_qr'::jsonb, :'redeem_1'::jsonb, 'redeem retry returns original after new QR created');
+SELECT is(public.lookup_card('CODE-A1')->>'balance', '0', 'retry after new QR subtracts nothing');
+SELECT throws_ok(
+  format($$ SELECT public.redeem_reward(%L, 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000130') $$, :'s1_tok2_val'),
+  'P0001', 'redeem_token_used',
+  'old used token remains unusable for new redemption after new QR'
+);
 RESET ROLE;
+SELECT is(
+  (SELECT count(*)::int FROM public.redeem_tokens WHERE card_id = 'c0000000-0000-0000-0000-000000000001'),
+  4,
+  'old redeem tokens are preserved for retries'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public.redeem_tokens WHERE card_id = 'c0000000-0000-0000-0000-000000000001' AND used_at IS NULL AND cancelled_at IS NULL),
+  1,
+  'only one active redeem token per card'
+);
 UPDATE public.redeem_tokens
 SET expires_at = now() - interval '1 second'
 WHERE token = :'s1_tok3_val';
@@ -468,6 +565,11 @@ SELECT throws_ok(
   format($$ SELECT public.redeem_reward(%L, 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000006') $$, :'s1_tok3_val'),
   'P0001', 'redeem_token_expired',
   'expired redeem token rejected'
+);
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok3_val'),
+  'P0001', 'redeem_token_expired',
+  'lookup_redeem_token rejects expired token'
 );
 
 SELECT public.earn_points('CODE-A2', 1000, '10000000-0000-0000-0000-000000000003') AS idem_earn_1 \gset
@@ -537,6 +639,73 @@ SELECT throws_ok(
   'reversal of a reversal rejected'
 );
 
+SET LOCAL request.jwt.claims = '{"sub":"88888888-8888-8888-8888-888888888888","role":"authenticated"}';
+SELECT public.create_redeem_token('shop-a') AS s1_tok4 \gset
+SELECT (:'s1_tok4'::jsonb)->>'redeem_token' AS s1_tok4_val \gset
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  '42501', 'not_authorized',
+  'student cannot lookup redeem token later'
+);
+SET LOCAL request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+SELECT public.lookup_redeem_token(:'s1_tok4_val') AS lookup_tok4 \gset
+SELECT is((:'lookup_tok4'::jsonb)->>'name', 'Student A', 'lookup_redeem_token returns card name');
+SELECT is((:'lookup_tok4'::jsonb)->>'balance', '30', 'lookup_redeem_token returns balance');
+SELECT is(jsonb_array_length((:'lookup_tok4'::jsonb)->'rewards'), 2, 'lookup_redeem_token returns active rewards');
+SELECT ok(
+  NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements((:'lookup_tok4'::jsonb)->'rewards') e
+    WHERE e->>'name' = 'Secret Menu'
+  ),
+  'lookup_redeem_token hides inactive rewards'
+);
+SELECT ok(
+  ((:'lookup_tok4'::jsonb) - 'name' - 'balance' - 'rewards') = '{}'::jsonb,
+  'lookup_redeem_token returns only name, balance, rewards'
+);
+SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+SELECT public.lookup_redeem_token(:'s1_tok4_val') AS lookup_tok4_owner \gset
+SELECT is(:'lookup_tok4_owner'::jsonb, :'lookup_tok4'::jsonb, 'owner can lookup redeem token');
+SET LOCAL request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}';
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  '42501', 'not_authorized',
+  'other shop cashier cannot lookup redeem token'
+);
+SET LOCAL request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+SELECT public.redeem_reward(:'s1_tok4_val', 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000040') AS redeem_after_lookup \gset
+SELECT ok(
+  (:'redeem_after_lookup'::jsonb)->>'type' = 'redeem'
+  AND (:'redeem_after_lookup'::jsonb)->>'points' = '-30',
+  'redeem works after lookup_redeem_token'
+);
+SELECT is(public.lookup_card('CODE-A1')->>'balance', '0', 'lookup_redeem_token did not consume token');
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  'P0001', 'redeem_token_used',
+  'lookup_redeem_token rejects used token'
+);
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok2_val'),
+  'P0001', 'redeem_token_used',
+  'lookup_redeem_token rejects old used token'
+);
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok1_val'),
+  'P0002', 'invalid_redeem_token',
+  'lookup_redeem_token rejects cancelled token'
+);
+SELECT throws_ok(
+  $$ SELECT public.lookup_redeem_token('no-such-token') $$,
+  'P0002', 'invalid_redeem_token',
+  'lookup_redeem_token rejects unknown token'
+);
+SELECT throws_ok(
+  $$ SELECT public.lookup_redeem_token('') $$,
+  'P0002', 'invalid_redeem_token',
+  'lookup_redeem_token rejects empty token'
+);
+
 SET LOCAL request.jwt.claims = '{"sub":"12121212-1212-1212-1212-121212121212","role":"authenticated"}';
 SELECT public.create_redeem_token('shop-a') AS s4_token \gset
 SELECT (:'s4_token'::jsonb)->>'redeem_token' AS s4_token_val \gset
@@ -567,6 +736,16 @@ SELECT throws_ok(
   format($$ SELECT public.redeem_reward(%L, 'd0000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000122') $$, :'s1_tok3_val'),
   '42501', 'not_authorized',
   'inactive staff cannot redeem rewards'
+);
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  '42501', 'not_authorized',
+  'inactive staff cannot lookup redeem token'
+);
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-a') $$,
+  '42501', 'not_authorized',
+  'inactive staff cannot list staff'
 );
 
 SET LOCAL request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}';
@@ -599,6 +778,11 @@ SELECT throws_ok(
   'other shop cashier cannot look up card'
 );
 SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  '42501', 'not_authorized',
+  'other shop cashier cannot lookup redeem token'
+);
+SELECT throws_ok(
   $$ SELECT public.earn_points('CODE-A1', 1000, '10000000-0000-0000-0000-000000000123') $$,
   '42501', 'not_authorized',
   'other shop cashier cannot earn points'
@@ -625,6 +809,11 @@ SELECT throws_ok(
   $$ SELECT public.lookup_card('CODE-A1') $$,
   '42501', 'not_authorized',
   'other shop owner cannot look up card'
+);
+SELECT throws_ok(
+  format($$ SELECT public.lookup_redeem_token(%L) $$, :'s1_tok4_val'),
+  '42501', 'not_authorized',
+  'other shop owner cannot lookup redeem token'
 );
 SELECT throws_ok(
   format($$ SELECT public.reverse_transaction(%L::uuid) $$, :'ea_earn_1_id'),
@@ -692,7 +881,7 @@ SELECT throws_ok(
 );
 
 SET LOCAL request.jwt.claims = '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
-SELECT is((SELECT count(*)::int FROM public.cards WHERE shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 4, 'staff can read own shop cards safely');
+SELECT is((SELECT count(*)::int FROM public.cards WHERE shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 5, 'staff can read own shop cards safely');
 SELECT is((SELECT count(*)::int FROM public.cards WHERE shop_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), 0, 'RLS hides other shop cards');
 SELECT throws_ok(
   $$ SELECT user_id FROM public.cards WHERE card_code = 'CODE-A1' $$,
@@ -757,12 +946,11 @@ WITH u AS (
   RETURNING 1
 )
 SELECT is((SELECT count(*)::int FROM u), 0, 'cashier cannot update rewards');
-WITH d AS (
-  DELETE FROM public.rewards
-  WHERE id = 'd0000000-0000-0000-0000-000000000001'
-  RETURNING 1
-)
-SELECT is((SELECT count(*)::int FROM d), 0, 'cashier cannot delete rewards');
+SELECT throws_ok(
+  $$ DELETE FROM public.rewards WHERE id = 'd0000000-0000-0000-0000-000000000001' $$,
+  '42501', 'permission denied for table rewards',
+  'cashier cannot delete rewards'
+);
 SELECT is((SELECT name::text FROM public.rewards WHERE id = 'd0000000-0000-0000-0000-000000000001'), 'Fries', 'reward unchanged after cashier attempts');
 
 SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
@@ -818,6 +1006,38 @@ WITH u AS (
   RETURNING 1
 )
 SELECT is((SELECT count(*)::int FROM u), 0, 'owner cannot update another shop settings');
+WITH u AS (
+  UPDATE public.shops SET name = repeat('a', 60)
+  WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
+  RETURNING 1
+)
+SELECT is((SELECT count(*)::int FROM u), 1, 'shop name accepts 60 characters');
+SELECT throws_ok(
+  $$ UPDATE public.shops SET name = repeat('a', 61) WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$,
+  '23514', 'new row for relation "shops" violates check constraint "shops_name_check"',
+  'shop name must be at most 60 characters'
+);
+SELECT throws_ok(
+  $$ UPDATE public.shops SET name = '' WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$,
+  '23514', 'new row for relation "shops" violates check constraint "shops_name_check"',
+  'shop name must be at least 1 character'
+);
+SELECT throws_ok(
+  $$ INSERT INTO public.rewards (shop_id, name, cost, active) VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', repeat('a', 61), 10, true) $$,
+  '23514', 'new row for relation "rewards" violates check constraint "rewards_name_check"',
+  'reward name must be at most 60 characters'
+);
+SELECT throws_ok(
+  $$ UPDATE public.rewards SET name = '' WHERE id = 'd0000000-0000-0000-0000-000000000001' $$,
+  '23514', 'new row for relation "rewards" violates check constraint "rewards_name_check"',
+  'reward name must be at least 1 character'
+);
+WITH u AS (
+  UPDATE public.rewards SET name = repeat('b', 60)
+  WHERE id = 'd0000000-0000-0000-0000-000000000001'
+  RETURNING 1
+)
+SELECT is((SELECT count(*)::int FROM u), 1, 'reward name accepts 60 characters');
 INSERT INTO public.rewards (shop_id, name, cost, active)
 VALUES ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Owner Special', 25, true)
 RETURNING id AS owner_reward_id \gset
@@ -828,14 +1048,156 @@ WITH u AS (
   RETURNING 1
 )
 SELECT is((SELECT count(*)::int FROM u), 1, 'owner can update reward');
-WITH d AS (
-  DELETE FROM public.rewards
+WITH u AS (
+  UPDATE public.rewards SET active = false
   WHERE id = :'owner_reward_id'::uuid
   RETURNING 1
 )
-SELECT is((SELECT count(*)::int FROM d), 1, 'owner can delete reward');
+SELECT is((SELECT count(*)::int FROM u), 1, 'owner can deactivate reward');
+SELECT throws_ok(
+  format($$ DELETE FROM public.rewards WHERE id = %L::uuid $$, :'owner_reward_id'),
+  '42501', 'permission denied for table rewards',
+  'owner cannot delete rewards'
+);
+SELECT is((SELECT count(*)::int FROM public.rewards WHERE id = :'owner_reward_id'::uuid), 1, 'deactivated reward still exists');
+SELECT public.list_staff('shop-a') AS staff_list_initial \gset
+SELECT is(jsonb_array_length(:'staff_list_initial'::jsonb), 4, 'owner lists all shop staff');
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM jsonb_array_elements(:'staff_list_initial'::jsonb) e
+    WHERE e->>'email' = 'owner-a@test.local' AND e->>'role' = 'owner'
+  ),
+  'list_staff includes owner'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', '') $$,
+  '22023', 'invalid_email',
+  'add_cashier rejects empty email'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'nobody@test.local') $$,
+  'P0002', 'user_not_found',
+  'add_cashier requires an existing signed-in user'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'owner-a@test.local') $$,
+  'P0001', 'already_staff',
+  'add_cashier cannot create an existing owner'
+);
+SELECT public.add_cashier('shop-a', 'NEW-CASHIER@test.local') AS added_cashier \gset
+SELECT ok(
+  (:'added_cashier'::jsonb)->>'role' = 'cashier'
+  AND (:'added_cashier'::jsonb)->>'active' = 'true'
+  AND (:'added_cashier'::jsonb)->>'email' = 'new-cashier@test.local'
+  AND (:'added_cashier'::jsonb)->>'user_id' = '17171717-1717-1717-1717-171717171717',
+  'owner adds existing auth user as cashier'
+);
+SELECT (:'added_cashier'::jsonb)->>'id' AS new_staff_id \gset
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'new-cashier@test.local') $$,
+  'P0001', 'already_staff',
+  'adding the same cashier twice is rejected'
+);
+SELECT public.list_staff('shop-a') AS staff_list_after_add \gset
+SELECT is(jsonb_array_length(:'staff_list_after_add'::jsonb), 5, 'list_staff includes added cashier');
+SELECT ok(
+  EXISTS (
+    SELECT 1 FROM jsonb_array_elements(:'staff_list_after_add'::jsonb) e
+    WHERE e->>'email' = 'new-cashier@test.local'
+      AND e->>'role' = 'cashier'
+      AND (e->>'active')::boolean
+  ),
+  'list_staff shows new active cashier'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000001'::uuid, false) $$,
+  'P0001', 'cannot_deactivate_owner',
+  'owner cannot deactivate owners'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000011'::uuid, true) $$,
+  'P0002', 'staff_not_found',
+  'set_staff_active rejects unknown staff'
+);
+SET LOCAL request.jwt.claims = '{"sub":"17171717-1717-1717-1717-171717171717","role":"authenticated"}';
+SELECT is(public.lookup_card('CODE-A1')->>'name', 'Student A', 'new cashier can look up cards');
+SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+SELECT public.set_staff_active(:'new_staff_id'::uuid, false) AS deactivated_staff \gset
+SELECT ok(
+  (:'deactivated_staff'::jsonb)->>'active' = 'false'
+  AND (:'deactivated_staff'::jsonb)->>'role' = 'cashier',
+  'owner deactivates cashier'
+);
+SET LOCAL request.jwt.claims = '{"sub":"17171717-1717-1717-1717-171717171717","role":"authenticated"}';
+SELECT throws_ok(
+  $$ SELECT public.lookup_card('CODE-A1') $$,
+  '42501', 'not_authorized',
+  'deactivated cashier cannot look up cards'
+);
+SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+SELECT public.set_staff_active(:'new_staff_id'::uuid, true) AS reactivated_staff \gset
+SELECT is((:'reactivated_staff'::jsonb)->>'active', 'true', 'owner reactivates cashier');
+SET LOCAL request.jwt.claims = '{"sub":"17171717-1717-1717-1717-171717171717","role":"authenticated"}';
+SELECT is(public.lookup_card('CODE-A1')->>'name', 'Student A', 'reactivated cashier can look up cards');
+SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-b') $$,
+  '42501', 'not_authorized',
+  'owner cannot list another shop staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-b', 'new-cashier@test.local') $$,
+  '42501', 'not_authorized',
+  'owner cannot add cashier to another shop'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000006'::uuid, false) $$,
+  '42501', 'not_authorized',
+  'owner cannot deactivate another shop cashier'
+);
+SET LOCAL request.jwt.claims = '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}';
+SELECT public.list_staff('shop-b') AS staff_list_b \gset
+SELECT is(jsonb_array_length(:'staff_list_b'::jsonb), 2, 'owner B can list own staff');
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-a') $$,
+  '42501', 'not_authorized',
+  'owner B cannot list other shop staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'new-cashier@test.local') $$,
+  '42501', 'not_authorized',
+  'owner B cannot add cashier to other shop'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000002'::uuid, false) $$,
+  '42501', 'not_authorized',
+  'owner B cannot deactivate other shop cashier'
+);
+SET LOCAL request.jwt.claims = '{"sub":"44444444-4444-4444-4444-444444444444","role":"authenticated"}';
+SELECT throws_ok(
+  $$ SELECT public.list_staff('shop-b') $$,
+  '42501', 'not_authorized',
+  'cashier B cannot list staff'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-b', 'new-cashier@test.local') $$,
+  '42501', 'not_authorized',
+  'cashier B cannot add cashier'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000006'::uuid, false) $$,
+  '42501', 'not_authorized',
+  'cashier B cannot change staff active'
+);
 
 RESET ROLE;
+SELECT ok(
+  NOT EXISTS (
+    SELECT 1 FROM pg_policies
+    WHERE schemaname = 'public' AND tablename = 'rewards' AND cmd = 'DELETE'
+  ),
+  'rewards has no delete policy'
+);
 SELECT is((SELECT max_order_da FROM public.shops WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'), 4500, 'cashier could not modify shop setting');
 SELECT is((SELECT count(*)::int FROM public.cards WHERE shop_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' AND user_id = '14141414-1414-1414-1414-141414141414'), 1, 'student has exactly one card per shop');
 SELECT is((SELECT count(*)::int FROM public.rewards WHERE id = 'd0000000-0000-0000-0000-000000000004'), 1, 'other shop reward still exists');

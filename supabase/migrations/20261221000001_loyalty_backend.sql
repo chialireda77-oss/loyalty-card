@@ -1,6 +1,6 @@
 create table public.shops (
   id uuid primary key default gen_random_uuid(),
-  name text not null,
+  name text not null check (char_length(name) between 1 and 60),
   slug text not null unique,
   da_per_point integer not null check (da_per_point > 0),
   max_order_da integer not null check (max_order_da > 0),
@@ -33,16 +33,17 @@ create table public.cards (
 
 create table public.redeem_tokens (
   token text primary key,
-  card_id uuid not null unique references public.cards(id) on delete restrict,
+  card_id uuid not null references public.cards(id) on delete restrict,
   expires_at timestamptz not null,
   used_at timestamptz,
+  cancelled_at timestamptz,
   created_at timestamptz not null default now()
 );
 
 create table public.rewards (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references public.shops(id) on delete restrict,
-  name text not null,
+  name text not null check (char_length(name) between 1 and 60),
   cost integer not null check (cost > 0),
   active boolean not null default true,
   created_at timestamptz not null default now(),
@@ -116,6 +117,9 @@ create index cards_shop_idx on public.cards (shop_id);
 create index rewards_shop_idx on public.rewards (shop_id);
 create index staff_shop_idx on public.staff (shop_id);
 create index staff_user_idx on public.staff (user_id);
+create unique index redeem_tokens_one_active_idx
+  on public.redeem_tokens (card_id)
+  where used_at is null and cancelled_at is null;
 
 alter table public.shops enable row level security;
 alter table public.staff enable row level security;
@@ -199,16 +203,6 @@ create policy rewards_update_owner on public.rewards
     )
   );
 
-create policy rewards_delete_owner on public.rewards
-  for delete to authenticated
-  using (
-    exists (
-      select 1 from public.staff s
-      where s.user_id = auth.uid() and s.shop_id = rewards.shop_id
-        and s.role = 'owner' and s.active
-    )
-  );
-
 create policy point_transactions_select_staff on public.point_transactions
   for select to authenticated
   using (
@@ -234,7 +228,6 @@ grant select (id, shop_id, name, card_code, created_at) on public.cards to authe
 grant select (id, shop_id, name, cost, active, created_at) on public.rewards to authenticated;
 grant insert (shop_id, name, cost, active) on public.rewards to authenticated;
 grant update (name, cost, active) on public.rewards to authenticated;
-grant delete on public.rewards to authenticated;
 grant select on public.point_transactions to authenticated;
 
 create function public.register_card(p_shop_slug text, p_name text)
@@ -398,18 +391,105 @@ begin
 
   select c.id into v_locked_card_id from public.cards c where c.id = v_card.id for update;
 
+  update public.redeem_tokens
+  set cancelled_at = now()
+  where card_id = v_card.id
+    and used_at is null
+    and cancelled_at is null;
+
   v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
   v_expires_at := now() + interval '5 minutes';
 
   insert into public.redeem_tokens (token, card_id, expires_at)
-  values (v_token, v_card.id, v_expires_at)
-  on conflict (card_id) do update
-    set token = excluded.token,
-        expires_at = excluded.expires_at,
-        used_at = null,
-        created_at = now();
+  values (v_token, v_card.id, v_expires_at);
 
   return jsonb_build_object('redeem_token', v_token, 'expires_at', v_expires_at);
+end;
+$$;
+
+create function public.lookup_redeem_token(p_redeem_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_token record;
+  v_balance bigint;
+  v_rewards jsonb;
+begin
+  if p_redeem_token is null or btrim(p_redeem_token) = '' then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
+  end if;
+
+  select rt.token, rt.card_id, rt.expires_at, rt.used_at, rt.cancelled_at,
+         c.shop_id, c.name
+    into v_token
+  from public.redeem_tokens rt
+  join public.cards c on c.id = rt.card_id
+  where rt.token = p_redeem_token;
+
+  if not found then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1 from public.staff s
+    where s.user_id = auth.uid() and s.shop_id = v_token.shop_id and s.active
+  ) then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if v_token.cancelled_at is not null then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
+  end if;
+
+  if v_token.used_at is not null then
+    raise exception 'redeem_token_used' using errcode = 'P0001';
+  end if;
+
+  if v_token.expires_at <= now() then
+    raise exception 'redeem_token_expired' using errcode = 'P0001';
+  end if;
+
+  select coalesce(sum(points), 0)
+    into v_balance
+  from public.point_transactions
+  where card_id = v_token.card_id;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object('id', r.id, 'name', r.name, 'cost', r.cost)
+      order by r.cost, r.name, r.id
+    ),
+    '[]'::jsonb
+  )
+    into v_rewards
+  from public.rewards r
+  where r.shop_id = v_token.shop_id and r.active;
+
+  return jsonb_build_object(
+    'name', v_token.name,
+    'balance', v_balance,
+    'rewards', v_rewards
+  );
+end;
+$$;
+
+create function public.get_shop(p_shop_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_name text;
+begin
+  select name into v_name from public.shops where slug = p_shop_slug;
+  if not found then
+    raise exception 'shop_not_found' using errcode = 'P0002';
+  end if;
+  return jsonb_build_object('name', v_name);
 end;
 $$;
 
@@ -470,7 +550,7 @@ begin
     raise exception 'invalid_amount' using errcode = '22023';
   end if;
 
-  select c.id, c.shop_id
+  select c.id, c.shop_id, c.user_id
     into v_card
   from public.cards c
   where c.card_code = p_card_code;
@@ -486,6 +566,10 @@ begin
 
   if not found then
     raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if v_card.user_id = auth.uid() then
+    raise exception 'own_card' using errcode = 'P0001';
   end if;
 
   select sh.da_per_point, sh.max_order_da, sh.min_earn_interval_minutes
@@ -601,7 +685,8 @@ begin
     raise exception 'invalid_redeem_token' using errcode = 'P0002';
   end if;
 
-  select rt.token, rt.card_id, rt.expires_at, rt.used_at, c.shop_id
+  select rt.token, rt.card_id, rt.expires_at, rt.used_at, rt.cancelled_at,
+         c.shop_id, c.user_id
     into v_token
   from public.redeem_tokens rt
   join public.cards c on c.id = rt.card_id
@@ -620,10 +705,15 @@ begin
     raise exception 'not_authorized' using errcode = '42501';
   end if;
 
+  if v_token.user_id = auth.uid() then
+    raise exception 'own_card' using errcode = 'P0001';
+  end if;
+
   select c.id into v_locked_card_id from public.cards c where c.id = v_token.card_id for update;
 
   v_token := null;
-  select rt.token, rt.card_id, rt.expires_at, rt.used_at, c.shop_id
+  select rt.token, rt.card_id, rt.expires_at, rt.used_at, rt.cancelled_at,
+         c.shop_id, c.user_id
     into v_token
   from public.redeem_tokens rt
   join public.cards c on c.id = rt.card_id
@@ -632,6 +722,10 @@ begin
 
   if not found then
     raise exception 'invalid_redeem_token' using errcode = 'P0002';
+  end if;
+
+  if v_token.user_id = auth.uid() then
+    raise exception 'own_card' using errcode = 'P0001';
   end if;
 
   v_tx := null;
@@ -655,6 +749,10 @@ begin
     else
       raise exception 'request_id_conflict' using errcode = 'P0001';
     end if;
+  end if;
+
+  if v_token.cancelled_at is not null then
+    raise exception 'invalid_redeem_token' using errcode = 'P0002';
   end if;
 
   if v_token.used_at is not null then
@@ -713,7 +811,8 @@ begin
   set used_at = now()
   where token = p_redeem_token
     and card_id = v_token.card_id
-    and used_at is null;
+    and used_at is null
+    and cancelled_at is null;
 
   if not found then
     raise exception 'redeem_token_used' using errcode = 'P0001';
@@ -821,18 +920,198 @@ begin
 end;
 $$;
 
+create function public.list_staff(p_shop_slug text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_shop_id uuid;
+  v_staff jsonb;
+begin
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  select id into v_shop_id from public.shops where slug = p_shop_slug;
+  if not found then
+    raise exception 'shop_not_found' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1 from public.staff s
+    where s.user_id = v_user_id and s.shop_id = v_shop_id
+      and s.role = 'owner' and s.active
+  ) then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  select coalesce(
+    jsonb_agg(
+      jsonb_build_object(
+        'id', s.id,
+        'user_id', s.user_id,
+        'email', u.email,
+        'role', s.role,
+        'active', s.active,
+        'created_at', s.created_at
+      )
+      order by s.created_at, s.id
+    ),
+    '[]'::jsonb
+  )
+    into v_staff
+  from public.staff s
+  join auth.users u on u.id = s.user_id
+  where s.shop_id = v_shop_id;
+
+  return v_staff;
+end;
+$$;
+
+create function public.add_cashier(p_shop_slug text, p_email text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_shop_id uuid;
+  v_email text := lower(btrim(coalesce(p_email, '')));
+  v_target_user_id uuid;
+  v_target_email text;
+  v_target record;
+begin
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if v_email = '' then
+    raise exception 'invalid_email' using errcode = '22023';
+  end if;
+
+  select id into v_shop_id from public.shops where slug = p_shop_slug;
+  if not found then
+    raise exception 'shop_not_found' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1 from public.staff s
+    where s.user_id = v_user_id and s.shop_id = v_shop_id
+      and s.role = 'owner' and s.active
+  ) then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  select u.id, u.email
+    into v_target_user_id, v_target_email
+  from auth.users u
+  where lower(u.email) = v_email
+  limit 1;
+
+  if not found then
+    raise exception 'user_not_found' using errcode = 'P0002';
+  end if;
+
+  v_target := null;
+  insert into public.staff (user_id, shop_id, role, active)
+  values (v_target_user_id, v_shop_id, 'cashier', true)
+  on conflict (user_id, shop_id) do nothing
+  returning * into v_target;
+
+  if v_target.id is null then
+    raise exception 'already_staff' using errcode = 'P0001';
+  end if;
+
+  return jsonb_build_object(
+    'id', v_target.id,
+    'user_id', v_target.user_id,
+    'email', v_target_email,
+    'role', v_target.role,
+    'active', v_target.active
+  );
+end;
+$$;
+
+create function public.set_staff_active(p_staff_id uuid, p_active boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_target record;
+  v_email text;
+begin
+  if v_user_id is null then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if p_active is null then
+    raise exception 'invalid_input' using errcode = '22023';
+  end if;
+
+  select s.id, s.user_id, s.shop_id, s.role, s.active
+    into v_target
+  from public.staff s
+  where s.id = p_staff_id;
+
+  if not found then
+    raise exception 'staff_not_found' using errcode = 'P0002';
+  end if;
+
+  if not exists (
+    select 1 from public.staff s
+    where s.user_id = v_user_id and s.shop_id = v_target.shop_id
+      and s.role = 'owner' and s.active
+  ) then
+    raise exception 'not_authorized' using errcode = '42501';
+  end if;
+
+  if v_target.role = 'owner' and not p_active then
+    raise exception 'cannot_deactivate_owner' using errcode = 'P0001';
+  end if;
+
+  update public.staff set active = p_active where id = p_staff_id;
+
+  select u.email into v_email from auth.users u where u.id = v_target.user_id;
+
+  return jsonb_build_object(
+    'id', v_target.id,
+    'user_id', v_target.user_id,
+    'email', v_email,
+    'role', v_target.role,
+    'active', p_active
+  );
+end;
+$$;
+
 revoke all on function public.register_card(text, text) from public, anon, authenticated;
 revoke all on function public.get_my_card(text) from public, anon, authenticated;
 revoke all on function public.create_redeem_token(text) from public, anon, authenticated;
+revoke all on function public.lookup_redeem_token(text) from public, anon, authenticated;
+revoke all on function public.get_shop(text) from public, anon, authenticated;
 revoke all on function public.lookup_card(text) from public, anon, authenticated;
 revoke all on function public.earn_points(text, integer, uuid) from public, anon, authenticated;
 revoke all on function public.redeem_reward(text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.reverse_transaction(uuid) from public, anon, authenticated;
+revoke all on function public.list_staff(text) from public, anon, authenticated;
+revoke all on function public.add_cashier(text, text) from public, anon, authenticated;
+revoke all on function public.set_staff_active(uuid, boolean) from public, anon, authenticated;
 
 grant execute on function public.register_card(text, text) to authenticated;
 grant execute on function public.get_my_card(text) to authenticated;
 grant execute on function public.create_redeem_token(text) to authenticated;
+grant execute on function public.lookup_redeem_token(text) to authenticated;
+grant execute on function public.get_shop(text) to anon, authenticated;
 grant execute on function public.lookup_card(text) to authenticated;
 grant execute on function public.earn_points(text, integer, uuid) to authenticated;
 grant execute on function public.redeem_reward(text, uuid, uuid) to authenticated;
 grant execute on function public.reverse_transaction(uuid) to authenticated;
+grant execute on function public.list_staff(text) to authenticated;
+grant execute on function public.add_cashier(text, text) to authenticated;
+grant execute on function public.set_staff_active(uuid, boolean) to authenticated;
