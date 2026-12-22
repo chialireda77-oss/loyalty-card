@@ -21,6 +21,9 @@ export type AdminShop = {
   trial_started_at?: string | null;
   status: "pending" | "trial" | "active" | "grace" | "expired";
   days_left: number | null;
+  invite_token: string | null;
+  invite_months: number | null;
+  invite_monthly_price_da: number | null;
   payments: AdminPayment[];
   month_total_da: number;
 };

@@ -40,6 +40,30 @@ UPDATE auth.users
 SET email_confirmed_at = now()
 WHERE id <> '20202020-2020-2020-2020-202020202020';
 
+INSERT INTO auth.identities (provider_id, user_id, identity_data, provider)
+SELECT 'google-' || id::text, id,
+       jsonb_build_object('sub', 'google-' || id::text, 'email', email),
+       'google'
+FROM auth.users
+WHERE id IN (
+  '11111111-1111-1111-1111-111111111111',
+  '22222222-2222-2222-2222-222222222222',
+  '33333333-3333-3333-3333-333333333333',
+  '44444444-4444-4444-4444-444444444444',
+  '55555555-5555-5555-5555-555555555555',
+  '66666666-6666-6666-6666-666666666666',
+  '88888888-8888-8888-8888-888888888888',
+  '99999999-9999-9999-9999-999999999999',
+  '12121212-1212-1212-1212-121212121212',
+  '14141414-1414-1414-1414-141414141414',
+  '15151515-1515-1515-1515-151515151515',
+  '16161616-1616-1616-1616-161616161616',
+  '17171717-1717-1717-1717-171717171717',
+  '18181818-1818-1818-1818-181818181818',
+  '19191919-1919-1919-1919-191919191919',
+  '20202020-2020-2020-2020-202020202020'
+);
+
 INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes) VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Shop A', 'shop-a', 100, 5000, 0);
 INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da) VALUES

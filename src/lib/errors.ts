@@ -47,6 +47,7 @@ const MESSAGES: Record<string, string> = {
   invite_claimed: "Ce propriétaire a déjà activé son compte.",
   shop_not_started:
     "Cette boutique n’est pas encore active : son propriétaire doit d’abord se connecter.",
+  invalid_link: "Ce lien d’invitation n’est pas valide.",
 };
 
 export const NETWORK_ERROR =

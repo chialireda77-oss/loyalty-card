@@ -88,45 +88,14 @@ async function StaffGate({ params, searchParams }: Props) {
   if (shopRowError) {
     return <ErrorScreen slug={slug} message={frenchError(shopRowError.message)} />;
   }
-  let shopRow = shopRows?.[0] ?? null;
+  const shopRow = shopRows?.[0] ?? null;
   if (!shopRow) {
-    const { error: claimError } = await supabase.rpc("claim_shop", {
-      p_shop_slug: slug,
-    });
-    if (claimError) {
-      if (claimError.message.trim() === "not_authorized") {
-        return (
-          <AccessDenied
-            shopName={shopName}
-            email={userData.user.email ?? ""}
-          />
-        );
-      }
-      return (
-        <ErrorScreen slug={slug} message={frenchError(claimError.message)} />
-      );
-    }
-    const { data: claimedRows, error: claimedError } = await supabase
-      .from("shops")
-      .select(
-        "id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes, created_at",
-      )
-      .eq("slug", slug)
-      .limit(1);
-    if (claimedError) {
-      return (
-        <ErrorScreen slug={slug} message={frenchError(claimedError.message)} />
-      );
-    }
-    shopRow = claimedRows?.[0] ?? null;
-    if (!shopRow) {
-      return (
-        <AccessDenied
-          shopName={shopName}
-          email={userData.user.email ?? ""}
-        />
-      );
-    }
+    return (
+      <AccessDenied
+        shopName={shopName}
+        email={userData.user.email ?? ""}
+      />
+    );
   }
 
   const shop = shopRow as Shop;

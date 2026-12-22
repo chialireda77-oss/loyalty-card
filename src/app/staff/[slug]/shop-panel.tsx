@@ -22,21 +22,32 @@ export function ShopPanel({
   const [interval, setIntervalMinutes] = useState(
     String(shop.min_earn_interval_minutes),
   );
+  const [exampleAmount, setExampleAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const daNumber = Number(daPerPoint);
+  const daValid = /^\d+$/.test(daPerPoint.trim()) && daNumber > 0;
+  const daRule = daValid ? String(daNumber) : "X";
+  const exampleNumber = /^\d+$/.test(exampleAmount.trim())
+    ? Number(exampleAmount)
+    : null;
+  const examplePoints =
+    daValid && exampleNumber !== null
+      ? Math.floor(exampleNumber / daNumber)
+      : null;
+
   async function save(event: FormEvent) {
     event.preventDefault();
     const cleanName = name.trim();
-    const daNumber = Number(daPerPoint);
     const maxNumber = Number(maxOrder);
     const intervalNumber = Number(interval);
     if (cleanName.length < 1 || cleanName.length > 60) {
       setError("Le nom doit contenir entre 1 et 60 caractères.");
       return;
     }
-    if (!/^\d+$/.test(daPerPoint.trim()) || daNumber <= 0) {
+    if (!daValid) {
       setError("Le nombre de DA par point doit être un entier positif.");
       return;
     }
@@ -85,83 +96,118 @@ export function ShopPanel({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-bold">Paramètres de la boutique</h2>
-        <form onSubmit={save} className="mt-3 space-y-3">
-          <div>
-            <label htmlFor="shop-name" className="block text-xs font-medium text-slate-600">
-              Nom de la boutique
-            </label>
-            <input
-              id="shop-name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              maxLength={60}
-              required
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-            />
+      <form onSubmit={save} className="space-y-5">
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-bold">Conversion en points</h2>
+          <p className="mt-1 text-xs text-slate-500">
+            Règle actuelle :{" "}
+            <span className="font-semibold text-slate-700">
+              {daRule} DA = 1 point
+            </span>
+          </p>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label htmlFor="da-per-point" className="block text-xs font-medium text-slate-600">
+                DA par point
+              </label>
+              <input
+                id="da-per-point"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                value={daPerPoint}
+                onChange={(event) => setDaPerPoint(event.target.value)}
+                required
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="example-amount" className="block text-xs font-medium text-slate-600">
+                Exemple : montant d’une commande (DA)
+              </label>
+              <input
+                id="example-amount"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                value={exampleAmount}
+                onChange={(event) => setExampleAmount(event.target.value)}
+                placeholder="Ex. 2500"
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+              />
+              <p className="mt-1 text-sm font-semibold text-emerald-700">
+                {examplePoints === null
+                  ? "Entrez un montant pour voir les points gagnés."
+                  : `= ${examplePoints} ${examplePoints > 1 ? "points" : "point"} gagné${examplePoints > 1 ? "s" : ""} (arrondi à l’entier inférieur)`}
+              </p>
+            </div>
           </div>
-          <div>
-            <label htmlFor="da-per-point" className="block text-xs font-medium text-slate-600">
-              DA par point
-            </label>
-            <input
-              id="da-per-point"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              value={daPerPoint}
-              onChange={(event) => setDaPerPoint(event.target.value)}
-              required
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-            />
+        </section>
+
+        <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <h2 className="text-sm font-bold">Paramètres de la boutique</h2>
+          <div className="mt-3 space-y-3">
+            <div>
+              <label htmlFor="shop-name" className="block text-xs font-medium text-slate-600">
+                Nom de la boutique
+              </label>
+              <input
+                id="shop-name"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                maxLength={60}
+                required
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="max-order" className="block text-xs font-medium text-slate-600">
+                Montant maximum par achat (DA)
+              </label>
+              <input
+                id="max-order"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                value={maxOrder}
+                onChange={(event) => setMaxOrder(event.target.value)}
+                required
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+              />
+            </div>
+            <div>
+              <label htmlFor="min-interval" className="block text-xs font-medium text-slate-600">
+                Délai minimum entre deux achats (minutes)
+              </label>
+              <input
+                id="min-interval"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                value={interval}
+                onChange={(event) => setIntervalMinutes(event.target.value)}
+                required
+                className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                0 = pas de délai. Le délai s’applique entre deux points gagnés sur
+                une même carte.
+              </p>
+            </div>
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
+            >
+              {busy ? "Enregistrement…" : "Enregistrer les paramètres"}
+            </button>
           </div>
-          <div>
-            <label htmlFor="max-order" className="block text-xs font-medium text-slate-600">
-              Montant maximum par achat (DA)
-            </label>
-            <input
-              id="max-order"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              step={1}
-              value={maxOrder}
-              onChange={(event) => setMaxOrder(event.target.value)}
-              required
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-            />
-          </div>
-          <div>
-            <label htmlFor="min-interval" className="block text-xs font-medium text-slate-600">
-              Délai minimum entre deux achats (minutes)
-            </label>
-            <input
-              id="min-interval"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              step={1}
-              value={interval}
-              onChange={(event) => setIntervalMinutes(event.target.value)}
-              required
-              className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-            />
-            <p className="mt-1 text-xs text-slate-500">
-              0 = pas de délai. Le délai s’applique entre deux points gagnés sur
-              une même carte.
-            </p>
-          </div>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
-          >
-            {busy ? "Enregistrement…" : "Enregistrer les paramètres"}
-          </button>
-        </form>
-      </section>
+        </section>
+      </form>
 
       {error && (
         <p role="alert" className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
