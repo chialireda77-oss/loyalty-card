@@ -222,7 +222,7 @@ revoke all on table
   from public, anon, authenticated;
 
 grant select on public.staff to authenticated;
-grant select, update (name, slug, da_per_point, max_order_da, min_earn_interval_minutes)
+grant select, update (name, da_per_point, max_order_da, min_earn_interval_minutes)
   on public.shops to authenticated;
 grant select (id, shop_id, name, card_code, created_at) on public.cards to authenticated;
 grant select (id, shop_id, name, cost, active, created_at) on public.rewards to authenticated;
@@ -606,6 +606,11 @@ begin
     end if;
   end if;
 
+  v_points := p_amount_da / v_shop.da_per_point;
+  if v_points = 0 then
+    raise exception 'amount_too_small' using errcode = '22023';
+  end if;
+
   if v_shop.min_earn_interval_minutes > 0 then
     if exists (
       select 1
@@ -622,8 +627,6 @@ begin
       raise exception 'earn_too_soon' using errcode = 'P0001';
     end if;
   end if;
-
-  v_points := p_amount_da / v_shop.da_per_point;
 
   v_tx := null;
   insert into public.point_transactions (
@@ -1010,6 +1013,7 @@ begin
     into v_target_user_id, v_target_email
   from auth.users u
   where lower(u.email) = v_email
+    and u.email_confirmed_at is not null
   limit 1;
 
   if not found then
@@ -1072,8 +1076,11 @@ begin
     raise exception 'not_authorized' using errcode = '42501';
   end if;
 
-  if v_target.role = 'owner' and not p_active then
-    raise exception 'cannot_deactivate_owner' using errcode = 'P0001';
+  if v_target.role = 'owner' then
+    if not p_active then
+      raise exception 'cannot_deactivate_owner' using errcode = 'P0001';
+    end if;
+    raise exception 'cannot_change_owner' using errcode = 'P0001';
   end if;
 
   update public.staff set active = p_active where id = p_staff_id;

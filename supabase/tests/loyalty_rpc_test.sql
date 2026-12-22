@@ -16,7 +16,7 @@ INSERT INTO public.redeem_tokens (token, card_id, expires_at) VALUES
 
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS dblink;
-SELECT plan(261);
+SELECT plan(269);
 
 INSERT INTO auth.users (id, email) VALUES
   ('11111111-1111-1111-1111-111111111111', 'owner-a@test.local'),
@@ -31,7 +31,14 @@ INSERT INTO auth.users (id, email) VALUES
   ('14141414-1414-1414-1414-141414141414', 'student-new@test.local'),
   ('15151515-1515-1515-1515-151515151515', 'student-b1@test.local'),
   ('16161616-1616-1616-1616-161616161616', 'student-b2@test.local'),
-  ('17171717-1717-1717-1717-171717171717', 'new-cashier@test.local');
+  ('17171717-1717-1717-1717-171717171717', 'new-cashier@test.local'),
+  ('18181818-1818-1818-1818-181818181818', 'student-b3@test.local'),
+  ('19191919-1919-1919-1919-191919191919', 'inactive-owner@test.local'),
+  ('20202020-2020-2020-2020-202020202020', 'unconfirmed@test.local');
+
+UPDATE auth.users
+SET email_confirmed_at = now()
+WHERE id <> '20202020-2020-2020-2020-202020202020';
 
 INSERT INTO public.shops (id, name, slug, da_per_point, max_order_da, min_earn_interval_minutes) VALUES
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Shop A', 'shop-a', 100, 5000, 0);
@@ -44,7 +51,8 @@ INSERT INTO public.staff (id, user_id, shop_id, role, active) VALUES
   ('e0000000-0000-0000-0000-000000000003', '55555555-5555-5555-5555-555555555555', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cashier', false),
   ('e0000000-0000-0000-0000-000000000004', '66666666-6666-6666-6666-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'cashier', true),
   ('e0000000-0000-0000-0000-000000000005', '33333333-3333-3333-3333-333333333333', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'owner', true),
-  ('e0000000-0000-0000-0000-000000000006', '44444444-4444-4444-4444-444444444444', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cashier', true);
+  ('e0000000-0000-0000-0000-000000000006', '44444444-4444-4444-4444-444444444444', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'cashier', true),
+  ('e0000000-0000-0000-0000-000000000007', '19191919-1919-1919-1919-191919191919', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'owner', false);
 
 INSERT INTO public.cards (id, shop_id, user_id, name, card_code) VALUES
   ('c0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '88888888-8888-8888-8888-888888888888', 'Student A', 'CODE-A1'),
@@ -52,7 +60,8 @@ INSERT INTO public.cards (id, shop_id, user_id, name, card_code) VALUES
   ('c0000000-0000-0000-0000-000000000004', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '12121212-1212-1212-1212-121212121212', 'Student A4', 'CODE-A4'),
   ('c0000000-0000-0000-0000-000000000006', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '15151515-1515-1515-1515-151515151515', 'Student B', 'CODE-B1'),
   ('c0000000-0000-0000-0000-000000000007', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '16161616-1616-1616-1616-161616161616', 'Student B2', 'CODE-B2'),
-  ('c0000000-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Cashier Card', 'CODE-STAFF');
+  ('c0000000-0000-0000-0000-000000000008', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '22222222-2222-2222-2222-222222222222', 'Cashier Card', 'CODE-STAFF'),
+  ('c0000000-0000-0000-0000-000000000009', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', '18181818-1818-1818-1818-181818181818', 'Student B3', 'CODE-B3');
 
 INSERT INTO public.rewards (id, shop_id, name, cost, active) VALUES
   ('d0000000-0000-0000-0000-000000000001', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'Fries', 30, true),
@@ -867,6 +876,19 @@ SELECT is(public.lookup_card('CODE-B2')->>'balance', '0', 'B2 balance returns to
 SELECT public.earn_points('CODE-B2', 1000, '10000000-0000-0000-0000-00000000000d') AS b2_earn_2 \gset
 SELECT ok((:'b2_earn_2'::jsonb)->>'points' = '5', 'reversed earn does not block new earn');
 SELECT is(public.lookup_card('CODE-B2')->>'balance', '5', 'new earn after reversal credited');
+SELECT throws_ok(
+  $$ SELECT public.earn_points('CODE-B3', 199, '10000000-0000-0000-0000-000000000131') $$,
+  '22023', 'amount_too_small',
+  'zero-point earn rejected'
+);
+SELECT is(
+  (SELECT count(*)::int FROM public.point_transactions WHERE request_id = '10000000-0000-0000-0000-000000000131'),
+  0,
+  'zero-point earn records nothing'
+);
+SELECT is(public.lookup_card('CODE-B3')->>'balance', '0', 'zero-point earn leaves balance unchanged');
+SELECT public.earn_points('CODE-B3', 200, '10000000-0000-0000-0000-000000000132') AS b3_earn \gset
+SELECT ok((:'b3_earn'::jsonb)->>'points' = '1', 'earn succeeds immediately after rejected zero-point attempt');
 
 SET LOCAL request.jwt.claims = '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 SELECT throws_ok(
@@ -1000,6 +1022,16 @@ WITH u AS (
   RETURNING 1
 )
 SELECT is((SELECT count(*)::int FROM u), 1, 'owner can update own shop settings');
+SELECT throws_ok(
+  $$ UPDATE public.shops SET slug = 'new-slug' WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' $$,
+  '42501', 'permission denied for table shops',
+  'owner cannot update shop slug'
+);
+SELECT is(
+  (SELECT slug::text FROM public.shops WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
+  'shop-a',
+  'shop slug unchanged after denied update'
+);
 WITH u AS (
   UPDATE public.shops SET max_order_da = 1234
   WHERE id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
@@ -1061,7 +1093,7 @@ SELECT throws_ok(
 );
 SELECT is((SELECT count(*)::int FROM public.rewards WHERE id = :'owner_reward_id'::uuid), 1, 'deactivated reward still exists');
 SELECT public.list_staff('shop-a') AS staff_list_initial \gset
-SELECT is(jsonb_array_length(:'staff_list_initial'::jsonb), 4, 'owner lists all shop staff');
+SELECT is(jsonb_array_length(:'staff_list_initial'::jsonb), 5, 'owner lists all shop staff');
 SELECT ok(
   EXISTS (
     SELECT 1 FROM jsonb_array_elements(:'staff_list_initial'::jsonb) e
@@ -1078,6 +1110,11 @@ SELECT throws_ok(
   $$ SELECT public.add_cashier('shop-a', 'nobody@test.local') $$,
   'P0002', 'user_not_found',
   'add_cashier requires an existing signed-in user'
+);
+SELECT throws_ok(
+  $$ SELECT public.add_cashier('shop-a', 'unconfirmed@test.local') $$,
+  'P0002', 'user_not_found',
+  'add_cashier ignores unconfirmed users'
 );
 SELECT throws_ok(
   $$ SELECT public.add_cashier('shop-a', 'owner-a@test.local') $$,
@@ -1099,7 +1136,7 @@ SELECT throws_ok(
   'adding the same cashier twice is rejected'
 );
 SELECT public.list_staff('shop-a') AS staff_list_after_add \gset
-SELECT is(jsonb_array_length(:'staff_list_after_add'::jsonb), 5, 'list_staff includes added cashier');
+SELECT is(jsonb_array_length(:'staff_list_after_add'::jsonb), 6, 'list_staff includes added cashier');
 SELECT ok(
   EXISTS (
     SELECT 1 FROM jsonb_array_elements(:'staff_list_after_add'::jsonb) e
@@ -1113,6 +1150,11 @@ SELECT throws_ok(
   $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000001'::uuid, false) $$,
   'P0001', 'cannot_deactivate_owner',
   'owner cannot deactivate owners'
+);
+SELECT throws_ok(
+  $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000007'::uuid, true) $$,
+  'P0001', 'cannot_change_owner',
+  'owner cannot reactivate or modify owners'
 );
 SELECT throws_ok(
   $$ SELECT public.set_staff_active('e0000000-0000-0000-0000-000000000011'::uuid, true) $$,
