@@ -40,26 +40,29 @@ export async function loadTransactionRows(
     ),
   ];
 
+  const [cardsResult, rewardsResult] = await Promise.all([
+    cardIds.length > 0
+      ? supabase.from("cards").select("id, name").in("id", cardIds)
+      : Promise.resolve({ data: [] }),
+    rewardIds.length > 0
+      ? supabase.from("rewards").select("id, name").in("id", rewardIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
   const cardNames = new Map<string, string>();
-  if (cardIds.length > 0) {
-    const { data: cards } = await supabase
-      .from("cards")
-      .select("id, name")
-      .in("id", cardIds);
-    for (const item of (cards ?? []) as { id: string; name: string }[]) {
-      cardNames.set(item.id, item.name);
-    }
+  for (const item of (cardsResult.data ?? []) as {
+    id: string;
+    name: string;
+  }[]) {
+    cardNames.set(item.id, item.name);
   }
 
   const rewardNames = new Map<string, string>();
-  if (rewardIds.length > 0) {
-    const { data: rewards } = await supabase
-      .from("rewards")
-      .select("id, name")
-      .in("id", rewardIds);
-    for (const item of (rewards ?? []) as { id: string; name: string }[]) {
-      rewardNames.set(item.id, item.name);
-    }
+  for (const item of (rewardsResult.data ?? []) as {
+    id: string;
+    name: string;
+  }[]) {
+    rewardNames.set(item.id, item.name);
   }
 
   const reversedIds = new Set(
