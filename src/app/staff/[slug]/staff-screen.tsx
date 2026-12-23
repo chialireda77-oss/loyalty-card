@@ -61,13 +61,13 @@ export function StaffScreen({
       : [{ id: "pos", label: "Caisse" }];
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-4">
-      <header className="mb-4 flex items-start justify-between gap-3">
+    <div className="mx-auto min-h-dvh w-full max-w-md bg-[#f5f8f6] px-4 pb-28 pt-5 text-slate-900 dark:bg-[#0b1720]">
+      <header className="mb-5 flex items-start justify-between gap-3 rounded-3xl border border-white bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Espace {role === "owner" ? "propriétaire" : "caissier"}
           </p>
-          <h1 className="mt-0.5 truncate text-2xl font-bold">{shop.name}</h1>
+          <h1 className="mt-1 truncate text-2xl font-black tracking-tight">{shop.name}</h1>
           <p className="truncate text-xs text-slate-500">{email}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -81,7 +81,7 @@ export function StaffScreen({
       {role === "owner" && (
         <Link
           href={`/s/${encodeURIComponent(slug)}`}
-          className="mb-4 block rounded-2xl bg-white px-4 py-3.5 text-center text-base font-bold text-emerald-700 shadow-sm"
+          className="mb-5 flex items-center justify-center gap-2 rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-4 text-sm font-extrabold text-emerald-800 shadow-sm transition hover:bg-emerald-100 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300"
         >
           Voir ma boutique
         </Link>
@@ -158,14 +158,14 @@ export function StaffScreen({
         </div>
       )}
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200/80 bg-white/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-12px_35px_-24px_rgba(15,23,42,.35)] backdrop-blur-xl dark:border-slate-700 dark:bg-slate-950/90">
         <div className="mx-auto flex w-full max-w-md gap-1 px-3 py-2">
           {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`flex-1 rounded-xl px-3 py-3 text-base font-bold transition ${
+              className={`flex-1 rounded-xl px-3 py-3.5 text-sm font-extrabold transition-all ${
                 tab === item.id
                   ? "bg-slate-900 text-white"
                   : "text-slate-600"
