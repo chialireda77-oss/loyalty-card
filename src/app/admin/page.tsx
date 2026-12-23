@@ -38,16 +38,34 @@ async function AdminGate({ searchParams }: Props) {
     return <SignedOut authError={Boolean(query.auth_error)} />;
   }
 
-  const { data, error } = await supabase.rpc("admin_list_shops");
-  if (error) {
-    if (error.message.trim() === "not_authorized") {
+  const [shopsResult, totalResult] = await Promise.all([
+    supabase.rpc("admin_list_shops"),
+    supabase.rpc("admin_month_total"),
+  ]);
+
+  if (shopsResult.error) {
+    if (shopsResult.error.message.trim() === "not_authorized") {
       return <NotFound />;
     }
-    return <ErrorScreen message={frenchError(error.message)} />;
+    return <ErrorScreen message={frenchError(shopsResult.error.message)} />;
+  }
+  if (totalResult.error) {
+    return <ErrorScreen message={frenchError(totalResult.error.message)} />;
   }
 
-  const shops = (Array.isArray(data) ? data : []) as AdminShop[];
-  return <AdminScreen initialShops={shops} />;
+  const shops = (Array.isArray(shopsResult.data)
+    ? shopsResult.data
+    : []) as AdminShop[];
+  const totalData = totalResult.data as {
+    month_total_da?: number;
+  } | null;
+  const initialMonthTotal = Number(totalData?.month_total_da ?? 0);
+  return (
+    <AdminScreen
+      initialShops={shops}
+      initialMonthTotal={initialMonthTotal}
+    />
+  );
 }
 
 function SignedOut({ authError }: { authError: boolean }) {
