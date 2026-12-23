@@ -89,13 +89,13 @@ export function AdminScreen({
     : shops;
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-12 pt-5">
-      <header className="mb-4 flex items-start justify-between gap-3">
+    <div className="mx-auto min-h-dvh w-full max-w-md bg-[#f5f8f6] px-4 pb-12 pt-5 text-slate-900 dark:bg-[#0b1720]">
+      <header className="mb-5 flex items-start justify-between gap-3 rounded-3xl border border-white bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
             Plateforme
           </p>
-          <h1 className="mt-0.5 text-2xl font-bold">Administration</h1>
+          <h1 className="mt-1 text-2xl font-black tracking-tight">Administration</h1>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <ThemeToggle />
@@ -105,11 +105,11 @@ export function AdminScreen({
         </div>
       </header>
 
-      <section className="mb-4 rounded-2xl bg-slate-900 p-4 text-white shadow-sm">
+      <section className="relative mb-5 overflow-hidden rounded-3xl bg-gradient-to-br from-[#102c25] via-[#123c31] to-emerald-700 p-5 text-white shadow-xl shadow-emerald-950/10">
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Encaissé ce mois
         </p>
-        <p className="mt-1 text-3xl font-bold tabular-nums">{monthTotal} DA</p>
+        <p className="mt-2 text-4xl font-black tracking-tight tabular-nums">{monthTotal} DA</p>
       </section>
 
       <div className="mb-4 space-y-2">
@@ -121,12 +121,12 @@ export function AdminScreen({
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Rechercher une boutique"
-          className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+          className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 text-base shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-100"
         />
         <button
           type="button"
           onClick={() => setShowCreate((value) => !value)}
-          className="w-full rounded-2xl bg-emerald-600 px-5 py-3.5 text-base font-bold text-white transition active:scale-[0.99]"
+          className="w-full rounded-2xl bg-emerald-600 px-5 py-4 text-sm font-extrabold text-white shadow-lg shadow-emerald-700/15 transition hover:bg-emerald-700 active:scale-[0.99]"
         >
           {showCreate ? "Fermer" : "Nouvelle boutique"}
         </button>
