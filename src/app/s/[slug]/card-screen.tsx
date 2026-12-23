@@ -12,7 +12,8 @@ import type { CardData } from "./types";
 type RedeemToken = { token: string; deadline: number };
 
 const REDEEM_TTL_MS = 5 * 60 * 1000;
-const REFRESH_MS = 10 * 1000;
+const REFRESH_MS = 60 * 1000;
+const WAKE_REFRESH_COOLDOWN_MS = 15 * 1000;
 
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
@@ -38,10 +39,23 @@ export function CardScreen({
   const [now, setNow] = useState(0);
 
   const refreshingRef = useRef(false);
+  const lastSuccessfulRefreshRef = useRef(Date.now());
+  const lastRefreshAttemptRef = useRef(0);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (onWake = false) => {
+    const now = Date.now();
     if (refreshingRef.current) return;
+    if (
+      onWake &&
+      now - lastRefreshAttemptRef.current < WAKE_REFRESH_COOLDOWN_MS
+    ) {
+      return;
+    }
+    if (!onWake && now - lastSuccessfulRefreshRef.current < REFRESH_MS) {
+      return;
+    }
     refreshingRef.current = true;
+    lastRefreshAttemptRef.current = now;
     try {
       const { data, error: rpcError } = await createClient().rpc("get_my_card", {
         p_shop_slug: slug,
@@ -54,6 +68,7 @@ export function CardScreen({
         setError(frenchError(rpcError.message));
       } else if (data) {
         setCard(data as CardData);
+        lastSuccessfulRefreshRef.current = Date.now();
         setError(null);
       }
     } catch {
@@ -65,7 +80,7 @@ export function CardScreen({
 
   useEffect(() => {
     const onWake = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") void refresh(true);
     };
     window.addEventListener("focus", onWake);
     document.addEventListener("visibilitychange", onWake);
