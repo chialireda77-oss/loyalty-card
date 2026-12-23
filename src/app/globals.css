@@ -1,10 +1,190 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 .poster-page {
   width: 100%;
   max-width: 210mm;
   min-height: 297mm;
   box-sizing: border-box;
+}
+
+.theme-icon-dark {
+  display: none;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+.dark body {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+.dark .theme-icon-light {
+  display: none;
+}
+
+.dark .theme-icon-dark {
+  display: inline;
+}
+
+.dark .bg-slate-50 {
+  background-color: #0b1120;
+}
+
+.dark .bg-white {
+  background-color: #1e293b;
+}
+
+.dark .bg-white\/95 {
+  background-color: rgb(30 41 59 / 0.95);
+}
+
+.dark .bg-slate-100 {
+  background-color: #334155;
+}
+
+.dark .bg-slate-900 {
+  background-color: #1e293b;
+}
+
+.dark .bg-emerald-50 {
+  background-color: rgb(16 185 129 / 0.15);
+}
+
+.dark .bg-red-50 {
+  background-color: rgb(239 68 68 / 0.15);
+}
+
+.dark .bg-amber-50 {
+  background-color: rgb(245 158 11 / 0.15);
+}
+
+.dark .text-slate-900 {
+  color: #f1f5f9;
+}
+
+.dark .text-slate-700 {
+  color: #e2e8f0;
+}
+
+.dark .text-slate-600 {
+  color: #cbd5e1;
+}
+
+.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+.dark .text-slate-400 {
+  color: #94a3b8;
+}
+
+.dark .text-emerald-600,
+.dark .text-emerald-700 {
+  color: #34d399;
+}
+
+.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+
+.dark .text-red-600 {
+  color: #f87171;
+}
+
+.dark .text-red-700 {
+  color: #fca5a5;
+}
+
+.dark .text-red-800 {
+  color: #fecaca;
+}
+
+.dark .text-amber-600 {
+  color: #fbbf24;
+}
+
+.dark .text-amber-800 {
+  color: #fcd34d;
+}
+
+.dark .text-amber-900 {
+  color: #fde68a;
+}
+
+.dark .border-slate-100,
+.dark .border-slate-200 {
+  border-color: #334155;
+}
+
+.dark .border-slate-300 {
+  border-color: #475569;
+}
+
+.dark .border-red-200 {
+  border-color: rgb(248 113 113 / 0.4);
+}
+
+.dark .border-red-300 {
+  border-color: rgb(248 113 113 / 0.5);
+}
+
+.dark .divide-slate-100 > :not(:last-child),
+.dark .divide-slate-200 > :not(:last-child),
+.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+.dark .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155;
+}
+
+.dark .ring-slate-200 {
+  --tw-ring-color: #334155;
+}
+
+.dark .ring-emerald-100 {
+  --tw-ring-color: rgb(16 185 129 / 0.25);
+}
+
+.dark .ring-red-100 {
+  --tw-ring-color: rgb(239 68 68 / 0.25);
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: #64748b;
+}
+
+.dark .keep-light {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.dark .keep-light .text-slate-500,
+.dark .keep-light .text-slate-400 {
+  color: #64748b !important;
+}
+
+.dark .poster-page {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.dark .poster-page .text-slate-900 {
+  color: #0f172a;
+}
+
+.dark .poster-page .text-slate-600 {
+  color: #475569;
+}
+
+.dark .poster-page .text-emerald-700 {
+  color: #047857;
+}
+
+.dark .poster-page .bg-emerald-50 {
+  background-color: #ecfdf5;
 }
 
 @media print {
@@ -17,13 +197,13 @@
   body {
     margin: 0;
     padding: 0;
-    background: #ffffff;
+    background: #ffffff !important;
   }
 
   .poster-main {
     min-height: 0;
     padding: 0 !important;
-    background: #ffffff;
+    background: #ffffff !important;
   }
 
   .poster-page {

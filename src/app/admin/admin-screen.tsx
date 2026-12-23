@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { PrintPosterButton } from "@/components/print-poster-button";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
@@ -96,9 +97,12 @@ export function AdminScreen({
           </p>
           <h1 className="mt-0.5 text-2xl font-bold">Administration</h1>
         </div>
-        <SignOutButton className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60">
-          Se déconnecter
-        </SignOutButton>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <SignOutButton className="rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60">
+            Se déconnecter
+          </SignOutButton>
+        </div>
       </header>
 
       <section className="mb-4 rounded-2xl bg-slate-900 p-4 text-white shadow-sm">

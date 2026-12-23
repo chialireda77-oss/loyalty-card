@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 export default function Home() {
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
       <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-12">
-        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-          Carte de fidélité
-        </p>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            Carte de fidélité
+          </p>
+          <ThemeToggle />
+        </div>
         <h1 className="mt-2 text-3xl font-bold">
           Votre carte de fidélité, toujours dans votre téléphone.
         </h1>

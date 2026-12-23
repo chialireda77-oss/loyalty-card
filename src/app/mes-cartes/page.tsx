@@ -6,6 +6,7 @@ import { AddShopButton } from "@/components/add-shop-button";
 import { GoogleSignInButton } from "@/components/google-sign-in";
 import { InstallPrompt } from "@/components/install-prompt";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { frenchError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
 
@@ -67,7 +68,10 @@ async function MyCardsScreen({ searchParams }: Props) {
           </p>
           <h1 className="mt-0.5 text-2xl font-bold">Mes cartes</h1>
         </div>
-        <SignOutButton className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60" />
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <SignOutButton className="rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60" />
+        </div>
       </header>
 
       {cards.length === 0 ? (

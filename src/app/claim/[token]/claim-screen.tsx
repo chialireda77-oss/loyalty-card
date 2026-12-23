@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 
@@ -53,6 +54,9 @@ export function ClaimScreen({
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10">
+      <div className="mb-3 flex justify-end">
+        <ThemeToggle />
+      </div>
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
         Invitation propriétaire
       </p>

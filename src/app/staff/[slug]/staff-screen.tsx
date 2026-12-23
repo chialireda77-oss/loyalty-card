@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { PrintPosterButton } from "@/components/print-poster-button";
 import { SignOutButton } from "@/components/sign-out-button";
+import { ThemeToggle } from "@/components/theme-toggle";
 import type { TransactionRow } from "@/lib/transactions";
 import { Pos } from "./pos";
 import { RewardsPanel } from "./rewards-panel";
@@ -68,9 +69,12 @@ export function StaffScreen({
           <h1 className="mt-0.5 truncate text-2xl font-bold">{shop.name}</h1>
           <p className="truncate text-xs text-slate-500">{email}</p>
         </div>
-        <SignOutButton className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60">
-          Se déconnecter
-        </SignOutButton>
+        <div className="flex shrink-0 items-center gap-2">
+          <ThemeToggle />
+          <SignOutButton className="rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60">
+            Se déconnecter
+          </SignOutButton>
+        </div>
       </header>
 
       {subscription && (

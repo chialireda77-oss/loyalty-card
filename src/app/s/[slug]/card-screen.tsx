@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 import { QrCode } from "./qr-code";
@@ -178,7 +179,7 @@ export function CardScreen({
               </div>
             ) : (
               <>
-                <div className="rounded-3xl bg-white p-4 shadow-2xl">
+                <div className="keep-light rounded-3xl bg-white p-4 shadow-2xl">
                   <QrCode value={`r:${redeem.token}`} className="h-64 w-64" />
                 </div>
                 <div className="rounded-full bg-emerald-900/50 px-6 py-2 font-mono text-3xl font-bold tabular-nums">
@@ -224,14 +225,17 @@ export function CardScreen({
         >
           ← Mes cartes
         </Link>
-        <button
-          type="button"
-          onClick={signOut}
-          disabled={signingOut}
-          className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60"
-        >
-          {signingOut ? "…" : "Se déconnecter"}
-        </button>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={signOut}
+            disabled={signingOut}
+            className="shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold text-slate-600 underline-offset-2 hover:underline disabled:opacity-60"
+          >
+            {signingOut ? "…" : "Se déconnecter"}
+          </button>
+        </div>
       </div>
 
       <header className="text-center">
@@ -250,7 +254,7 @@ export function CardScreen({
           {card.balance}
         </p>
 
-        <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-slate-900">
+        <div className="keep-light mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-slate-900">
           <QrCode value={`c:${card.card_code}`} className="h-52 w-52" />
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
             Carte de fidélité
