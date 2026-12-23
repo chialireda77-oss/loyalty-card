@@ -232,7 +232,7 @@ export function CardScreen({
   }
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-md bg-[#f4f8f6] px-4 pb-28 pt-5 dark:bg-[#0b1720]">
+    <div className="mx-auto min-h-dvh w-full max-w-5xl app-shell app-shell--card bg-[#f4f8f6] px-4 pb-28 pt-5 dark:bg-[#0b1720]">
       <div className="mb-3 flex items-center justify-between gap-2">
         <Link
           href="/mes-cartes"
