@@ -90,7 +90,24 @@ async function StudentScreen({ params, searchParams }: Props) {
 
   if (cardError) {
     if (cardError.message.trim() === "card_not_found") {
-      return <NameForm slug={slug} shopName={shopName} />;
+      const metadata = userData.user.user_metadata as
+        | Record<string, unknown>
+        | undefined;
+      const fullName =
+        typeof metadata?.full_name === "string"
+          ? metadata.full_name.trim()
+          : "";
+      const shortName =
+        typeof metadata?.name === "string" ? metadata.name.trim() : "";
+      const emailName = (userData.user.email ?? "").split("@")[0]?.trim() ?? "";
+      const initialName = (fullName || shortName || emailName).slice(0, 60);
+      return (
+        <NameForm
+          slug={slug}
+          shopName={shopName}
+          initialName={initialName}
+        />
+      );
     }
     if (cardError.message.trim() === "not_authorized") {
       return <SignedOut slug={slug} shopName={shopName} authError={false} />;
@@ -158,7 +175,7 @@ function SignedOut({
         </p>
       )}
       <div className="mt-6">
-        <GoogleSignInButton next={`/s/${slug}`} />
+        <GoogleSignInButton next={`/s/${encodeURIComponent(slug)}`} />
       </div>
     </div>
   );

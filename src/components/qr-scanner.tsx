@@ -5,9 +5,11 @@ import { useEffect, useRef, useState } from "react";
 export function QrScanner({
   onScan,
   onClose,
+  cameraError,
 }: {
   onScan: (value: string) => void;
   onClose: () => void;
+  cameraError?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onScanRef = useRef(onScan);
@@ -27,7 +29,9 @@ export function QrScanner({
     async function start() {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          setError("La caméra n’est pas disponible sur cet appareil.");
+          setError(
+            cameraError ?? "La caméra n’est pas disponible sur cet appareil.",
+          );
           return;
         }
         const jsqrModule = await import("jsqr");
@@ -77,7 +81,8 @@ export function QrScanner({
       } catch {
         if (!cancelled) {
           setError(
-            "Impossible d’accéder à la caméra. Autorisez l’accès ou saisissez le code manuellement.",
+            cameraError ??
+              "Impossible d’accéder à la caméra. Autorisez l’accès ou saisissez le code manuellement.",
           );
         }
       }
@@ -90,7 +95,7 @@ export function QrScanner({
       cancelAnimationFrame(frame);
       stream?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
+  }, [cameraError]);
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
@@ -119,7 +124,7 @@ export function QrScanner({
         {error && (
           <p
             role="alert"
-            className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-red-300"
+            className="absolute inset-0 flex items-center justify-center px-6 text-center text-base font-medium text-white"
           >
             {error}
           </p>

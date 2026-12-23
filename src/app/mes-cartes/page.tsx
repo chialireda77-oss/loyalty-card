@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AddShopButton } from "@/components/add-shop-button";
 import { GoogleSignInButton } from "@/components/google-sign-in";
 import { InstallPrompt } from "@/components/install-prompt";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -72,7 +73,11 @@ async function MyCardsScreen({ searchParams }: Props) {
       {cards.length === 0 ? (
         <EmptyState />
       ) : (
-        <ul className="space-y-3">
+        <>
+          <div className="mb-4">
+            <AddShopButton />
+          </div>
+          <ul className="space-y-3">
           {cards.map((card) => (
             <li key={card.shop_slug}>
               <Link
@@ -94,7 +99,8 @@ async function MyCardsScreen({ searchParams }: Props) {
               </Link>
             </li>
           ))}
-        </ul>
+          </ul>
+        </>
       )}
     </div>
   );
@@ -136,11 +142,14 @@ function EmptyState() {
     <div className="rounded-3xl bg-white p-6 text-center shadow-sm">
       <p className="text-base font-semibold">Aucune carte pour le moment</p>
       <p className="mt-2 text-sm text-slate-600">
-        Ouvrez le lien d’une boutique pour créer votre carte de fidélité.
+        Scannez l’affiche d’une boutique pour créer votre carte de fidélité.
       </p>
+      <div className="mt-5">
+        <AddShopButton />
+      </div>
       <Link
         href="/"
-        className="mt-5 inline-block rounded-2xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white"
+        className="mt-4 inline-block text-sm font-semibold text-slate-600 underline-offset-2 hover:underline"
       >
         Retour à l’accueil
       </Link>

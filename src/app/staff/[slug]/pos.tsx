@@ -9,7 +9,7 @@ import {
   loadTransactionRows,
   type TransactionRow,
 } from "@/lib/transactions";
-import { QrScanner } from "./qr-scanner";
+import { QrScanner } from "@/components/qr-scanner";
 import type { RedeemLookup, Shop, StaffRole } from "./types";
 
 function networkRetryError() {

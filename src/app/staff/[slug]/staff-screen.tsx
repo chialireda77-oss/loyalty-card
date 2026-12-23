@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PrintPosterButton } from "@/components/print-poster-button";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { TransactionRow } from "@/lib/transactions";
 import { Pos } from "./pos";
@@ -122,6 +123,16 @@ export function StaffScreen({
         <div className="space-y-5">
           <ConversionPanel shop={shop} onSaved={setShop} />
           <StaffPanel slug={slug} initialStaff={initialStaff} />
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <h2 className="text-base font-bold">Affiche</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Affichez ce QR code pour que les clients rejoignent la boutique.
+            </p>
+            <PrintPosterButton
+              slug={shop.slug}
+              className="mt-3 w-full rounded-xl bg-slate-900 px-4 py-3.5 text-base font-bold text-white"
+            />
+          </section>
           <details className="rounded-2xl bg-white p-4 shadow-sm">
             <summary className="cursor-pointer text-base font-bold text-slate-700">
               Avancé

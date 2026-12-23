@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState, type FormEvent } from "react";
+import { PrintPosterButton } from "@/components/print-poster-button";
 import { SignOutButton } from "@/components/sign-out-button";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
@@ -710,6 +711,10 @@ function ShopDetails({
           <CopyLink
             label="Lien équipe"
             path={`/staff/${encodeURIComponent(shop.shop_slug)}`}
+          />
+          <PrintPosterButton
+            slug={shop.shop_slug}
+            className="w-full rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-bold text-white"
           />
         </div>
       </div>

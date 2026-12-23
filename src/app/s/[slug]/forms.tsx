@@ -8,12 +8,14 @@ import { createClient } from "@/lib/supabase/client";
 export function NameForm({
   slug,
   shopName,
+  initialName = "",
 }: {
   slug: string;
   shopName: string;
+  initialName?: string;
 }) {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initialName);
   const [saving, setSaving] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
