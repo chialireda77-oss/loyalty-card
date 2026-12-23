@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Carte de fidélité",
-  description: "Cartes de fidélité QR pour les commerces",
+  title: "Yallah — Loyalty, simplified",
+  description: "La fidélité de vos clients, sans carte papier.",
   icons: {
     icon: [
       { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
