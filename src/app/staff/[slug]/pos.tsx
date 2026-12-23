@@ -53,7 +53,7 @@ export function Pos({
   role: StaffRole;
   initialTransactions: TransactionRow[];
 }) {
-  const [scanTarget, setScanTarget] = useState<"card" | "token" | null>(null);
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const [cardCodeInput, setCardCodeInput] = useState("");
   const [card, setCard] = useState<{
@@ -345,25 +345,18 @@ export function Pos({
   }
 
   function handleScan(value: string) {
-    const target = scanTarget;
-    setScanTarget(null);
+    setScannerOpen(false);
     const trimmed = value.trim();
-    if (target === "card") {
-      if (!/^c:/i.test(trimmed)) {
-        setCardError("Ce QR code n’est pas une carte de fidélité.");
-        return;
-      }
+    if (/^c:/i.test(trimmed)) {
       const code = normalizeCardCode(trimmed);
       setCardCodeInput(code);
       void lookupCard(code);
-    } else if (target === "token") {
-      if (!/^r:/i.test(trimmed)) {
-        setRedeemError("Ce QR code n’est pas un code de retrait.");
-        return;
-      }
+    } else if (/^r:/i.test(trimmed)) {
       const token = normalizeToken(trimmed);
       setTokenInput(token);
       void lookupToken(token);
+    } else {
+      setCardError("Ce QR code n’est pas reconnu.");
     }
   }
 
@@ -374,209 +367,207 @@ export function Pos({
   }
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-bold">Ajouter des points</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          1 point par {shop.da_per_point} DA · max {shop.max_order_da} DA par
-          achat.
-        </p>
-
-        <form onSubmit={submitCard} className="mt-3 flex gap-2">
-          <label htmlFor="card-code" className="sr-only">
-            Code de la carte
-          </label>
-          <input
-            id="card-code"
-            value={cardCodeInput}
-            onChange={(event) => setCardCodeInput(event.target.value)}
-            placeholder="Code carte (c:…)"
-            autoComplete="off"
-            autoCapitalize="characters"
-            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm uppercase outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-          />
-          <button
-            type="submit"
-            disabled={cardBusy}
-            className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {cardBusy ? "…" : "Vérifier"}
-          </button>
-        </form>
+    <div className="space-y-4">
+      <section className="rounded-3xl bg-white p-4 shadow-sm">
         <button
           type="button"
-          onClick={() => setScanTarget("card")}
-          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
+          onClick={() => setScannerOpen(true)}
+          className="w-full rounded-2xl bg-emerald-600 px-5 py-6 text-2xl font-bold text-white shadow-sm transition active:scale-[0.99]"
         >
-          Scanner le QR de la carte
+          Scanner
         </button>
-
+        <p className="mt-2 text-center text-xs text-slate-500">
+          Carte du client ou code de retrait.
+        </p>
         {cardError && (
           <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
             {cardError}
           </p>
         )}
-
-        {card && (
-          <div className="mt-4 rounded-xl bg-slate-100 p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{card.name}</p>
-                <p className="font-mono text-xs text-slate-500">{card.code}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-xs uppercase tracking-wider text-slate-500">
-                  Solde
-                </p>
-                <p className="text-xl font-bold tabular-nums">
-                  {card.balance} pts
-                </p>
-              </div>
-            </div>
-
-            <form onSubmit={earn} className="mt-3 space-y-2">
-              <label htmlFor="amount" className="block text-xs font-medium text-slate-600">
-                Montant de l’achat (DA)
-              </label>
-              <input
-                id="amount"
-                type="number"
-                inputMode="numeric"
-                min={1}
-                step={1}
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                placeholder="Ex. 1500"
-                className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-              />
-              <p className="text-xs text-slate-500">
-                {amountIsValid
-                  ? previewPoints > 0
-                    ? `= ${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
-                    : "Montant trop petit pour rapporter 1 point."
-                  : `1 point par ${shop.da_per_point} DA`}
-              </p>
-              <button
-                type="submit"
-                disabled={earnBusy || !amountIsValid || previewPoints < 1}
-                className="w-full rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white disabled:opacity-60"
-              >
-                {earnBusy
-                  ? "Enregistrement…"
-                  : earnCanRetry
-                    ? "Réessayer"
-                    : previewPoints > 0
-                      ? `Ajouter ${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
-                      : "Ajouter des points"}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {earnMessage && (
-          <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            {earnMessage}
-          </p>
-        )}
       </section>
 
-      <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <h2 className="text-sm font-bold">Utiliser des points</h2>
-        <p className="mt-1 text-xs text-slate-500">
-          Scannez le QR « À présenter au comptoir » de l’étudiant, puis choisissez
-          sa récompense.
-        </p>
-
-        <form onSubmit={submitToken} className="mt-3 flex gap-2">
-          <label htmlFor="redeem-token" className="sr-only">
-            Code de retrait
-          </label>
-          <input
-            id="redeem-token"
-            value={tokenInput}
-            onChange={(event) => setTokenInput(event.target.value)}
-            placeholder="Code de retrait (r:…)"
-            autoComplete="off"
-            autoCapitalize="none"
-            className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-          />
-          <button
-            type="submit"
-            disabled={redeemBusy}
-            className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {redeemBusy ? "…" : "Vérifier"}
-          </button>
-        </form>
-        <button
-          type="button"
-          onClick={() => setScanTarget("token")}
-          className="mt-2 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700"
-        >
-          Scanner le QR de retrait
-        </button>
-
-        {redeemError && (
-          <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
-            {redeemError}
-          </p>
-        )}
-
-        {redeem && (
-          <div className="mt-4 rounded-xl bg-slate-100 p-3">
-            <div className="flex items-center justify-between gap-3">
-              <p className="truncate font-semibold">{redeem.name}</p>
-              <p className="shrink-0 font-bold tabular-nums">
-                {redeem.balance} pts
+      {card && (
+        <section className="rounded-3xl bg-white p-4 shadow-sm">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-lg font-bold">{card.name}</p>
+              <p className="font-mono text-xs text-slate-500">{card.code}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-xs uppercase tracking-wider text-slate-500">
+                Solde
+              </p>
+              <p className="text-xl font-bold tabular-nums">
+                {card.balance} pts
               </p>
             </div>
-            {redeem.rewards.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-500">
-                Aucune récompense active.
-              </p>
-            ) : (
-              <ul className="mt-2 divide-y divide-slate-200 rounded-xl bg-white">
-                {redeem.rewards.map((reward) => (
-                  <li
-                    key={reward.id}
-                    className="flex items-center justify-between gap-3 px-3 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{reward.name}</p>
-                      <p className="text-xs text-slate-500">{reward.cost} pts</p>
-                    </div>
-                    {redeem.balance >= reward.cost ? (
-                      <button
-                        type="button"
-                        onClick={() => exchangeReward(reward)}
-                        disabled={Boolean(redeemingId)}
-                        className="shrink-0 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-60"
-                      >
-                        {redeemingId === reward.id
-                          ? "…"
-                          : redeemPending?.key ===
-                              `${redeem.token}:${reward.id}`
-                            ? "Réessayer"
-                            : "Échanger"}
-                      </button>
-                    ) : (
-                      <span className="shrink-0 text-xs font-medium text-slate-400">
-                        Points insuffisants
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
-        )}
 
-        {redeemMessage && (
-          <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-            {redeemMessage}
-          </p>
-        )}
-      </section>
+          <form onSubmit={earn} className="mt-4 space-y-3">
+            <label htmlFor="amount" className="block text-sm font-medium text-slate-700">
+              Montant de l’achat (DA)
+            </label>
+            <input
+              id="amount"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              step={1}
+              value={amount}
+              onChange={(event) => setAmount(event.target.value)}
+              placeholder="Ex. 1500"
+              className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-4 text-center text-2xl font-semibold outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+            <p className="text-center text-xl font-bold text-emerald-700">
+              {amountIsValid
+                ? previewPoints > 0
+                  ? `${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
+                  : "Montant trop petit"
+                : `1 point par ${shop.da_per_point} DA`}
+            </p>
+            <button
+              type="submit"
+              disabled={earnBusy || !amountIsValid || previewPoints < 1}
+              className="w-full rounded-2xl bg-emerald-600 px-4 py-4 text-lg font-bold text-white disabled:opacity-60"
+            >
+              {earnBusy
+                ? "Enregistrement…"
+                : earnCanRetry
+                  ? "Réessayer"
+                  : previewPoints > 0
+                    ? `Ajouter ${previewPoints} ${previewPoints > 1 ? "points" : "point"}`
+                    : "Ajouter les points"}
+            </button>
+          </form>
+
+          {earnMessage && (
+            <p
+              role="status"
+              className="mt-3 rounded-2xl bg-emerald-50 px-4 py-4 text-center text-lg font-bold text-emerald-800"
+            >
+              {earnMessage}
+            </p>
+          )}
+        </section>
+      )}
+
+      {(redeem || redeemError || redeemMessage) && (
+        <section className="rounded-3xl bg-white p-4 shadow-sm">
+          <h2 className="text-base font-bold">Utiliser des points</h2>
+          {redeemError && (
+            <p role="alert" className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">
+              {redeemError}
+            </p>
+          )}
+          {redeem && (
+            <div className="mt-3">
+              <div className="flex items-center justify-between gap-3">
+                <p className="truncate text-lg font-bold">{redeem.name}</p>
+                <p className="shrink-0 font-bold tabular-nums">
+                  {redeem.balance} pts
+                </p>
+              </div>
+              {redeem.rewards.length === 0 ? (
+                <p className="mt-2 text-sm text-slate-500">
+                  Aucune récompense.
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y divide-slate-200 rounded-2xl bg-slate-50">
+                  {redeem.rewards.map((reward) => (
+                    <li
+                      key={reward.id}
+                      className="flex items-center justify-between gap-3 px-3 py-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-medium">
+                          {reward.name}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {reward.cost} pts
+                        </p>
+                      </div>
+                      {redeem.balance >= reward.cost ? (
+                        <button
+                          type="button"
+                          onClick={() => exchangeReward(reward)}
+                          disabled={Boolean(redeemingId)}
+                          className="shrink-0 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                        >
+                          {redeemingId === reward.id
+                            ? "…"
+                            : redeemPending?.key ===
+                                `${redeem.token}:${reward.id}`
+                              ? "Réessayer"
+                              : "Échanger"}
+                        </button>
+                      ) : (
+                        <span className="shrink-0 text-xs font-medium text-slate-400">
+                          Points insuffisants
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {redeemMessage && (
+            <p role="status" className="mt-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+              {redeemMessage}
+            </p>
+          )}
+        </section>
+      )}
+
+      <details className="rounded-2xl bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-600">
+          Saisir un code à la main
+        </summary>
+        <div className="mt-3 space-y-4">
+          <form onSubmit={submitCard} className="flex gap-2">
+            <label htmlFor="card-code" className="sr-only">
+              Code de la carte
+            </label>
+            <input
+              id="card-code"
+              value={cardCodeInput}
+              onChange={(event) => setCardCodeInput(event.target.value)}
+              placeholder="Code carte (c:…)"
+              autoComplete="off"
+              autoCapitalize="characters"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm uppercase outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+            <button
+              type="submit"
+              disabled={cardBusy}
+              className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {cardBusy ? "…" : "Vérifier"}
+            </button>
+          </form>
+          <form onSubmit={submitToken} className="flex gap-2">
+            <label htmlFor="redeem-token" className="sr-only">
+              Code de retrait
+            </label>
+            <input
+              id="redeem-token"
+              value={tokenInput}
+              onChange={(event) => setTokenInput(event.target.value)}
+              placeholder="Code de retrait (r:…)"
+              autoComplete="off"
+              autoCapitalize="none"
+              className="min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 font-mono text-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
+            />
+            <button
+              type="submit"
+              disabled={redeemBusy}
+              className="shrink-0 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              {redeemBusy ? "…" : "Vérifier"}
+            </button>
+          </form>
+        </div>
+      </details>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <div className="flex items-center justify-between gap-3">
@@ -660,10 +651,10 @@ export function Pos({
         )}
       </section>
 
-      {scanTarget && (
+      {scannerOpen && (
         <QrScanner
           onScan={handleScan}
-          onClose={() => setScanTarget(null)}
+          onClose={() => setScannerOpen(false)}
         />
       )}
     </div>

@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
 import { GoogleSignInButton } from "@/components/google-sign-in";
+import { InstallPrompt } from "@/components/install-prompt";
 import { frenchError } from "@/lib/errors";
 import { isInAppBrowser } from "@/lib/in-app-browser";
 import { createClient } from "@/lib/supabase/server";
@@ -15,6 +17,16 @@ type Props = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
+
+export async function generateMetadata({
+  params,
+}: Pick<Props, "params">): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    title: "Ma carte de fidélité",
+    manifest: `/s/${encodeURIComponent(slug)}/manifest.webmanifest`,
+  };
+}
 
 export default function Page({ params, searchParams }: Props) {
   return (
@@ -28,6 +40,7 @@ export default function Page({ params, searchParams }: Props) {
       >
         <StudentScreen params={params} searchParams={searchParams} />
       </Suspense>
+      <InstallPrompt className="bottom-4" />
     </main>
   );
 }

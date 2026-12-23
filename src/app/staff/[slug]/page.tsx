@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { GoogleSignInButton } from "@/components/google-sign-in";
 import { InAppBrowserNotice } from "@/components/in-app-browser-notice";
+import { InstallPrompt } from "@/components/install-prompt";
 import { SignOutButton } from "@/components/sign-out-button";
 import { frenchError } from "@/lib/errors";
 import { isInAppBrowser } from "@/lib/in-app-browser";
@@ -23,6 +25,16 @@ type Props = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 };
 
+export async function generateMetadata({
+  params,
+}: Pick<Props, "params">): Promise<Metadata> {
+  const { slug } = await params;
+  return {
+    title: "Espace commerçant",
+    manifest: `/staff/${encodeURIComponent(slug)}/manifest.webmanifest`,
+  };
+}
+
 export default function Page({ params, searchParams }: Props) {
   return (
     <main className="min-h-dvh bg-slate-50 text-slate-900">
@@ -35,6 +47,7 @@ export default function Page({ params, searchParams }: Props) {
       >
         <StaffGate params={params} searchParams={searchParams} />
       </Suspense>
+      <InstallPrompt className="bottom-24" />
     </main>
   );
 }

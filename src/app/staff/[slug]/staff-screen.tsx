@@ -5,7 +5,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 import type { TransactionRow } from "@/lib/transactions";
 import { Pos } from "./pos";
 import { RewardsPanel } from "./rewards-panel";
-import { ShopPanel } from "./shop-panel";
+import { ConversionPanel, ShopPanel } from "./shop-panel";
 import { StaffPanel } from "./staff-panel";
 import type {
   Reward,
@@ -15,7 +15,7 @@ import type {
   Subscription,
 } from "./types";
 
-type Tab = "pos" | "rewards" | "staff" | "shop";
+type Tab = "pos" | "rewards" | "settings";
 
 export function StaffScreen({
   slug,
@@ -53,13 +53,12 @@ export function StaffScreen({
       ? [
           { id: "pos", label: "Caisse" },
           { id: "rewards", label: "Récompenses" },
-          { id: "staff", label: "Équipe" },
-          { id: "shop", label: "Boutique" },
+          { id: "settings", label: "Réglages" },
         ]
       : [{ id: "pos", label: "Caisse" }];
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-12 pt-5">
+    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-4">
       <header className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -108,23 +107,6 @@ export function StaffScreen({
         </section>
       )}
 
-      <nav className="mb-5 flex gap-1.5 overflow-x-auto pb-1">
-        {tabs.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold transition ${
-              tab === item.id
-                ? "bg-slate-900 text-white"
-                : "bg-white text-slate-600 shadow-sm"
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
-
       {tab === "pos" && (
         <Pos
           shop={shop}
@@ -136,12 +118,39 @@ export function StaffScreen({
       {tab === "rewards" && role === "owner" && (
         <RewardsPanel shopId={shop.id} initialRewards={initialRewards} />
       )}
-      {tab === "staff" && role === "owner" && (
-        <StaffPanel slug={slug} initialStaff={initialStaff} />
+      {tab === "settings" && role === "owner" && (
+        <div className="space-y-5">
+          <ConversionPanel shop={shop} onSaved={setShop} />
+          <StaffPanel slug={slug} initialStaff={initialStaff} />
+          <details className="rounded-2xl bg-white p-4 shadow-sm">
+            <summary className="cursor-pointer text-base font-bold text-slate-700">
+              Avancé
+            </summary>
+            <div className="mt-4">
+              <ShopPanel shop={shop} onSaved={setShop} />
+            </div>
+          </details>
+        </div>
       )}
-      {tab === "shop" && role === "owner" && (
-        <ShopPanel shop={shop} onSaved={setShop} />
-      )}
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex w-full max-w-md gap-1 px-3 py-2">
+          {tabs.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              className={`flex-1 rounded-xl px-3 py-3 text-base font-bold transition ${
+                tab === item.id
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }

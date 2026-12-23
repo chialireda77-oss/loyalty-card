@@ -1,22 +1,26 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { GoogleSignInButton } from "@/components/google-sign-in";
+import { InstallPrompt } from "@/components/install-prompt";
 import { SignOutButton } from "@/components/sign-out-button";
 import { frenchError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/server";
-
-type Reward = { id: string; name: string; cost: number };
 
 type MyCard = {
   shop_name: string;
   shop_slug: string;
   balance: number;
-  rewards: Reward[];
 };
 
 type Props = {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+};
+
+export const metadata: Metadata = {
+  title: "Mes cartes",
+  manifest: "/mes-cartes/manifest.webmanifest",
 };
 
 export default function Page({ searchParams }: Props) {
@@ -31,6 +35,7 @@ export default function Page({ searchParams }: Props) {
       >
         <MyCardsScreen searchParams={searchParams} />
       </Suspense>
+      <InstallPrompt className="bottom-4" />
     </main>
   );
 }
@@ -68,43 +73,27 @@ async function MyCardsScreen({ searchParams }: Props) {
         <EmptyState />
       ) : (
         <ul className="space-y-3">
-          {cards.map((card) => {
-            const nextReward = [...card.rewards]
-              .sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name))
-              .find((reward) => reward.cost > card.balance);
-
-            return (
-              <li key={card.shop_slug}>
-                <Link
-                  href={`/s/${encodeURIComponent(card.shop_slug)}`}
-                  className="block rounded-3xl bg-white p-5 shadow-sm transition active:scale-[0.99]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-base font-semibold">
-                        {card.shop_name}
-                      </p>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {nextReward
-                          ? `Encore ${nextReward.cost - card.balance} pts pour ${nextReward.name}`
-                          : card.rewards.length > 0
-                            ? "Toutes les récompenses sont disponibles"
-                            : "Aucune récompense disponible"}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p className="text-2xl font-bold tabular-nums">
-                        {card.balance}
-                      </p>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                        pts
-                      </p>
-                    </div>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
+          {cards.map((card) => (
+            <li key={card.shop_slug}>
+              <Link
+                href={`/s/${encodeURIComponent(card.shop_slug)}`}
+                className="block rounded-3xl bg-white p-5 shadow-sm transition active:scale-[0.99]"
+              >
+                <p className="truncate text-base font-semibold">
+                  {card.shop_name}
+                </p>
+                <p className="mt-2 text-4xl font-bold tabular-nums">
+                  {card.balance}
+                </p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  points
+                </p>
+                <p className="mt-3 text-sm font-semibold text-emerald-700">
+                  Voir ma carte →
+                </p>
+              </Link>
+            </li>
+          ))}
         </ul>
       )}
     </div>

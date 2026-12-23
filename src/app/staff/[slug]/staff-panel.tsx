@@ -78,8 +78,7 @@ export function StaffPanel({
       <section className="rounded-2xl bg-white p-4 shadow-sm">
         <h2 className="text-sm font-bold">Ajouter un caissier</h2>
         <p className="mt-1 text-xs text-slate-500">
-          La personne doit d’abord s’être connectée avec Google sur la page de la
-          boutique pour que son compte existe.
+          La personne doit d’abord se connecter avec Google.
         </p>
         <form onSubmit={addCashier} className="mt-3 flex gap-2">
           <label htmlFor="cashier-email" className="sr-only">

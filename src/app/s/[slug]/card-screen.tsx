@@ -4,35 +4,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
-import { formatDate } from "@/lib/format";
 import { createClient } from "@/lib/supabase/client";
 import { QrCode } from "./qr-code";
-import type { CardData, Transaction } from "./types";
+import type { CardData } from "./types";
 
 type RedeemToken = { token: string; deadline: number };
 
 const REDEEM_TTL_MS = 5 * 60 * 1000;
+const REFRESH_MS = 10 * 1000;
 
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-function transactionTitle(transaction: Transaction) {
-  if (transaction.type === "earn") return "Points gagnés";
-  if (transaction.type === "reversal") return "Transaction annulée";
-  return transaction.reward_name
-    ? `Récompense : ${transaction.reward_name}`
-    : "Récompense échangée";
-}
-
-function transactionDetail(transaction: Transaction) {
-  const date = formatDate(transaction.created_at);
-  if (transaction.type === "earn" && transaction.amount_da != null) {
-    return `Achat de ${transaction.amount_da} DA · ${date}`;
-  }
-  return date;
 }
 
 export function CardScreen({
@@ -44,7 +28,6 @@ export function CardScreen({
 }) {
   const router = useRouter();
   const [card, setCard] = useState(initialCard);
-  const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,8 +41,6 @@ export function CardScreen({
   const refresh = useCallback(async () => {
     if (refreshingRef.current) return;
     refreshingRef.current = true;
-    setRefreshing(true);
-    setError(null);
     try {
       const { data, error: rpcError } = await createClient().rpc("get_my_card", {
         p_shop_slug: slug,
@@ -72,12 +53,12 @@ export function CardScreen({
         setError(frenchError(rpcError.message));
       } else if (data) {
         setCard(data as CardData);
+        setError(null);
       }
     } catch {
       setError(NETWORK_ERROR);
     } finally {
       refreshingRef.current = false;
-      setRefreshing(false);
     }
   }, [slug, router]);
 
@@ -87,9 +68,13 @@ export function CardScreen({
     };
     window.addEventListener("focus", onWake);
     document.addEventListener("visibilitychange", onWake);
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, REFRESH_MS);
     return () => {
       window.removeEventListener("focus", onWake);
       document.removeEventListener("visibilitychange", onWake);
+      clearInterval(id);
     };
   }, [refresh]);
 
@@ -153,12 +138,6 @@ export function CardScreen({
   const rewards = [...card.rewards].sort(
     (a, b) => a.cost - b.cost || a.name.localeCompare(b.name),
   );
-  const available = rewards.filter((reward) => reward.cost <= card.balance);
-  const upcoming = rewards.filter((reward) => reward.cost > card.balance);
-  const nextReward = upcoming[0];
-  const progress = nextReward
-    ? Math.min(100, Math.round((card.balance / nextReward.cost) * 100))
-    : 100;
 
   if (view === "redeem" && redeem) {
     const expired = remaining <= 0;
@@ -173,7 +152,7 @@ export function CardScreen({
                 setRedeem(null);
                 setError(null);
               }}
-              className="rounded-full bg-emerald-900/40 px-4 py-2 text-sm font-semibold"
+              className="rounded-full bg-emerald-900/40 px-4 py-2 text-base font-semibold"
             >
               ← Retour
             </button>
@@ -237,22 +216,14 @@ export function CardScreen({
   }
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-10 pt-5">
-      <div className="mb-3">
+    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-4">
+      <div className="mb-3 flex items-center justify-between gap-2">
         <Link
           href="/mes-cartes"
-          className="inline-flex items-center rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm"
+          className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 shadow-sm"
         >
           ← Mes cartes
         </Link>
-      </div>
-      <header className="mb-5 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            {card.shop_name}
-          </p>
-          <h1 className="mt-0.5 truncate text-2xl font-bold">{card.name}</h1>
-        </div>
         <button
           type="button"
           onClick={signOut}
@@ -261,28 +232,26 @@ export function CardScreen({
         >
           {signingOut ? "…" : "Se déconnecter"}
         </button>
+      </div>
+
+      <header className="text-center">
+        <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+          Carte de fidélité
+        </p>
+        <h1 className="mt-1 truncate text-2xl font-bold">{card.shop_name}</h1>
+        <p className="mt-1 text-xs text-slate-500">{card.name}</p>
       </header>
 
-      <section className="rounded-3xl bg-slate-900 p-5 text-white shadow-sm">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Mes points
-            </p>
-            <p className="text-4xl font-bold tabular-nums">{card.balance}</p>
-          </div>
-          <button
-            type="button"
-            onClick={refresh}
-            disabled={refreshing}
-            className="rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-          >
-            {refreshing ? "Actualisation…" : "Actualiser"}
-          </button>
-        </div>
+      <section className="mt-4 rounded-3xl bg-slate-900 p-5 text-white shadow-sm">
+        <p className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">
+          Mes points
+        </p>
+        <p className="mt-1 text-center text-6xl font-bold tabular-nums">
+          {card.balance}
+        </p>
 
         <div className="mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-slate-900">
-          <QrCode value={`c:${card.card_code}`} className="h-44 w-44" />
+          <QrCode value={`c:${card.card_code}`} className="h-52 w-52" />
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
             Carte de fidélité
           </p>
@@ -295,9 +264,9 @@ export function CardScreen({
           type="button"
           onClick={startRedeem}
           disabled={tokenBusy}
-          className="mt-4 w-full rounded-2xl bg-emerald-500 px-5 py-4 text-base font-bold text-white transition active:scale-[0.99] disabled:opacity-60"
+          className="mt-5 w-full rounded-2xl bg-emerald-500 px-5 py-5 text-lg font-bold text-white transition active:scale-[0.99] disabled:opacity-60"
         >
-          {tokenBusy ? "Préparation du code…" : "Utiliser mes points"}
+          {tokenBusy ? "Préparation…" : "Utiliser mes points"}
         </button>
 
         {error && (
@@ -311,132 +280,39 @@ export function CardScreen({
       </section>
 
       <section className="mt-6">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Récompenses
-        </h2>
+        <h2 className="text-sm font-bold text-slate-700">Récompenses</h2>
         {rewards.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">
-            Aucune récompense disponible pour le moment.
+            Aucune récompense pour le moment.
           </p>
         ) : (
-          <>
-            {nextReward && (
-              <div className="mt-2 rounded-2xl bg-white p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-sm font-medium">
-                    Encore {nextReward.cost - card.balance} pts pour{" "}
-                    {nextReward.name}
-                  </span>
-                  <span className="shrink-0 text-xs font-semibold tabular-nums text-slate-500">
-                    {progress}%
-                  </span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-valuemin={0}
-                  aria-valuemax={nextReward.cost}
-                  aria-valuenow={card.balance}
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100"
+          <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white shadow-sm">
+            {rewards.map((reward) => {
+              const missing = reward.cost - card.balance;
+              const available = missing <= 0;
+              return (
+                <li
+                  key={reward.id}
+                  className="flex items-center justify-between gap-3 px-4 py-3.5"
                 >
-                  <div
-                    className="h-full rounded-full bg-emerald-500"
-                    style={{ width: `${progress}%` }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {available.length > 0 && (
-              <div className="mt-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
-                  Disponible
-                </h3>
-                <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
-                  {available.map((reward) => (
-                    <li
-                      key={reward.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3"
-                    >
-                      <span className="text-sm font-medium">{reward.name}</span>
-                      <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-1 text-sm font-semibold tabular-nums text-emerald-700">
-                        {reward.cost} pts
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {upcoming.length > 0 && (
-              <div className="mt-4">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Bientôt
-                </h3>
-                <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
-                  {upcoming.map((reward) => (
-                    <li
-                      key={reward.id}
-                      className="flex items-center justify-between gap-3 px-4 py-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">
-                          {reward.name}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          Encore {reward.cost - card.balance} pts
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-sm font-semibold tabular-nums">
-                        {reward.cost} pts
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
-        )}
-      </section>
-
-      <section className="mt-6">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-          Dernières transactions
-        </h2>
-        {card.transactions.length === 0 ? (
-          <p className="mt-2 text-sm text-slate-500">
-            Aucune transaction pour le moment.
-          </p>
-        ) : (
-          <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white">
-            {card.transactions.map((transaction) => (
-              <li
-                key={transaction.id}
-                className="flex items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">
-                    {transactionTitle(transaction)}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {transactionDetail(transaction)}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 text-sm font-bold tabular-nums ${
-                    transaction.points > 0
-                      ? "text-emerald-600"
-                      : transaction.points < 0
-                        ? "text-slate-700"
-                        : "text-slate-400"
-                  }`}
-                >
-                  {transaction.points > 0
-                    ? `+${transaction.points}`
-                    : transaction.points}{" "}
-                  pts
-                </span>
-              </li>
-            ))}
+                  <div className="min-w-0">
+                    <p className="truncate text-base font-medium">
+                      {reward.name}
+                    </p>
+                    <p className="text-xs text-slate-500">{reward.cost} pts</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-sm font-semibold ${
+                      available
+                        ? "bg-emerald-50 text-emerald-700"
+                        : "bg-slate-100 text-slate-600"
+                    }`}
+                  >
+                    {available ? "Disponible" : `Encore ${missing} pts`}
+                  </span>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

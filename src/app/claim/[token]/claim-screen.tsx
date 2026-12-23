@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { SignOutButton } from "@/components/sign-out-button";
 import { NETWORK_ERROR, frenchError } from "@/lib/errors";
 import { createClient } from "@/lib/supabase/client";
 
@@ -61,7 +62,12 @@ export function ClaimScreen({
         <p className="text-xs font-medium uppercase tracking-wider text-slate-500">
           Compte connecté
         </p>
-        <p className="mt-1 truncate text-sm font-semibold">{email}</p>
+        <div className="mt-1 flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-sm font-semibold">{email}</p>
+          <SignOutButton className="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold text-slate-600 underline underline-offset-2 disabled:opacity-60">
+            Changer de compte
+          </SignOutButton>
+        </div>
         <p className="mt-3 text-sm text-slate-600">
           {invite.months} mois
           {invite.monthly_price_da > 0
