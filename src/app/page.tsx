@@ -79,40 +79,56 @@ function HomeActionsFallback() {
 
 export default function Home() {
   return (
-    <main className="relative min-h-dvh overflow-hidden bg-[#f4f8f6] text-slate-900">
-      <div className="relative mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center px-5 py-10 sm:px-7">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Carte de fidélité
-          </p>
+    <main className="app-shell app-shell--home relative min-h-dvh overflow-hidden text-slate-900">
+      <div className="home-orb home-orb--one" aria-hidden="true" />
+      <div className="home-orb home-orb--two" aria-hidden="true" />
+      <div className="relative mx-auto flex min-h-dvh w-full max-w-6xl flex-col justify-center px-5 py-10 sm:px-8 lg:px-12">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="brand-mark"><span>Y</span></div>
+            <div>
+              <p className="text-sm font-black tracking-tight">Yallah</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-emerald-700">Loyalty, simplified</p>
+            </div>
+          </div>
           <ThemeToggle />
         </div>
-        <h1 className="mt-8 text-[2.45rem] font-black leading-[1.08] tracking-tight">
-          Votre carte de fidélité, toujours dans votre téléphone.
-        </h1>
-        <p className="mt-5 text-base leading-7 text-slate-600">
-          Cumulez des points à chaque achat chez votre commerçant et échangez-les
-          contre des récompenses.
-        </p>
-        <ul className="mt-8 space-y-3 text-sm leading-6 text-slate-700">
-          <li className="rounded-2xl border border-white bg-white/90 p-4 shadow-[0_8px_30px_-18px_rgba(15,23,42,.25)]">
-            <strong>Pour les clients :</strong> ouvrez le lien fourni par votre
-            commerçant, connectez-vous avec Google et présentez votre carte QR au
-            comptoir.
-          </li>
-          <li className="rounded-2xl bg-white p-4 shadow-sm">
-            <strong>Pour les commerces :</strong> utilisez l’espace commerçant
-            pour ajouter des points, échanger des récompenses et gérer votre
-            équipe.
-          </li>
-        </ul>
-        <Suspense fallback={<HomeActionsFallback />}>
-          <HomeActions />
-        </Suspense>
-        <p className="mt-6 text-center text-xs leading-5 text-slate-500">
-          Un lien de boutique vous a été partagé ? Ouvrez-le directement pour
-          accéder à votre carte.
-        </p>
+        <div className="home-layout mt-12 grid items-center gap-12 lg:mt-16 lg:grid-cols-[1.1fr_.9fr] lg:gap-20">
+          <div className="max-w-2xl">
+            <div className="eyebrow"><span className="eyebrow-dot" /> FIDÉLITÉ NOUVELLE GÉNÉRATION</div>
+            <h1 className="mt-6 text-5xl font-black leading-[1.02] tracking-[-0.055em] sm:text-6xl lg:text-7xl">
+              Chaque visite <span className="text-gradient">compte.</span>
+            </h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
+              La fidélité de vos clients, sans carte papier. Gagnez des points,
+              débloquez des récompenses et retrouvez tout dans votre téléphone.
+            </p>
+            <div className="mt-8 flex flex-wrap gap-3 text-sm font-semibold text-slate-700">
+              <span className="feature-chip">✦ Carte QR instantanée</span>
+              <span className="feature-chip">✦ Récompenses simples</span>
+              <span className="feature-chip">✦ Toujours avec vous</span>
+            </div>
+            <Suspense fallback={<HomeActionsFallback />}>
+              <HomeActions />
+            </Suspense>
+            <p className="mt-5 text-xs leading-5 text-slate-500">
+              Un lien de boutique vous a été partagé ? Ouvrez-le directement pour accéder à votre carte.
+            </p>
+          </div>
+          <div className="home-preview" aria-label="Aperçu d'une carte de fidélité">
+            <div className="preview-topline"><span>VOTRE PASS FIDÉLITÉ</span><span className="preview-live"><i /> ACTIF</span></div>
+            <div className="preview-card">
+              <div className="flex items-start justify-between">
+                <div><p className="text-xs font-semibold text-white/60">MEMBRE PRIVILÉGIÉ</p><p className="mt-2 text-2xl font-black">Yallah Club</p></div>
+                <div className="preview-symbol">✳</div>
+              </div>
+              <div className="mt-12"><p className="text-xs font-semibold uppercase tracking-[.18em] text-white/55">Votre solde</p><p className="mt-1 text-6xl font-black tracking-tight">240<span className="ml-2 text-lg font-bold text-emerald-200">pts</span></p></div>
+              <div className="mt-8 flex items-center justify-between border-t border-white/15 pt-4 text-xs text-white/65"><span>SCAN. COLLECT. REPEAT.</span><span>•••• 2048</span></div>
+            </div>
+            <div className="preview-note"><span className="preview-note-icon">✓</span><div><p className="text-sm font-bold">Votre prochaine récompense</p><p className="mt-0.5 text-xs text-slate-500">Plus que 60 points pour en profiter.</p></div><span className="ml-auto text-sm font-black text-emerald-700">75%</span></div>
+          </div>
+        </div>
+        <footer className="mt-16 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/70 pt-5 text-xs text-slate-500"><span>© Yallah · La fidélité, tout simplement.</span><span>Conçu pour les commerces et leurs clients.</span></footer>
       </div>
     </main>
   );

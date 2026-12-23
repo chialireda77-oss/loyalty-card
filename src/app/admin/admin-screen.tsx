@@ -89,7 +89,7 @@ export function AdminScreen({
     : shops;
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-md bg-[#f5f8f6] px-4 pb-12 pt-5 text-slate-900 dark:bg-[#0b1720]">
+    <div className="mx-auto min-h-dvh w-full max-w-6xl app-shell app-shell--admin bg-[#f5f8f6] px-4 pb-12 pt-5 text-slate-900 dark:bg-[#0b1720]">
       <header className="mb-5 flex items-start justify-between gap-3 rounded-3xl border border-white bg-white/90 p-4 shadow-sm dark:border-slate-700 dark:bg-slate-900/80">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
