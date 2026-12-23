@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { PrintPosterButton } from "@/components/print-poster-button";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -76,6 +77,15 @@ export function StaffScreen({
           </SignOutButton>
         </div>
       </header>
+
+      {role === "owner" && (
+        <Link
+          href={`/s/${encodeURIComponent(slug)}`}
+          className="mb-4 block rounded-2xl bg-white px-4 py-3.5 text-center text-base font-bold text-emerald-700 shadow-sm"
+        >
+          Voir ma boutique
+        </Link>
+      )}
 
       {subscription && (
         <section
