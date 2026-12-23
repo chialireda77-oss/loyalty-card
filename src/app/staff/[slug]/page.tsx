@@ -129,29 +129,33 @@ async function StaffGate({ params, searchParams }: Props) {
     );
   }
 
-  const initialTransactions = await loadTransactionRows(supabase).catch(
-    () => [],
-  );
-  let initialRewards: Reward[] = [];
-  let initialStaff: StaffMember[] = [];
-  let initialSubscription: Subscription | null = null;
-  if (staffRow.role === "owner") {
-    const { data: rewardsData } = await supabase
-      .from("rewards")
-      .select("id, shop_id, name, cost, active, created_at")
-      .eq("shop_id", shop.id)
-      .order("cost", { ascending: true })
-      .order("name", { ascending: true });
-    initialRewards = (rewardsData ?? []) as Reward[];
-    const { data: staffData } = await supabase.rpc("list_staff", {
-      p_shop_slug: slug,
-    });
-    initialStaff = (staffData ?? []) as StaffMember[];
-    const { data: subscriptionData } = await supabase.rpc("get_subscription", {
-      p_shop_slug: slug,
-    });
-    initialSubscription = (subscriptionData as Subscription) ?? null;
-  }
+  const isOwner = staffRow.role === "owner";
+  const [
+    initialTransactions,
+    rewardsResult,
+    staffResult,
+    subscriptionResult,
+  ] = await Promise.all([
+    loadTransactionRows(supabase).catch(() => []),
+    isOwner
+      ? supabase
+          .from("rewards")
+          .select("id, shop_id, name, cost, active, created_at")
+          .eq("shop_id", shop.id)
+          .order("cost", { ascending: true })
+          .order("name", { ascending: true })
+      : Promise.resolve({ data: null }),
+    isOwner
+      ? supabase.rpc("list_staff", { p_shop_slug: slug })
+      : Promise.resolve({ data: null }),
+    isOwner
+      ? supabase.rpc("get_subscription", { p_shop_slug: slug })
+      : Promise.resolve({ data: null }),
+  ]);
+  const initialRewards = (rewardsResult.data ?? []) as Reward[];
+  const initialStaff = (staffResult.data ?? []) as StaffMember[];
+  const initialSubscription =
+    (subscriptionResult.data as Subscription) ?? null;
 
   return (
     <StaffScreen
