@@ -1,5 +1,81 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { createClient } from "@/lib/supabase/server";
+
+const PRIMARY_BUTTON =
+  "block rounded-2xl bg-slate-900 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]";
+
+async function HomeActions() {
+  await connection();
+  const supabase = await createClient();
+  const { data: userData } = await supabase.auth.getUser();
+
+  let ownerSlug: string | null = null;
+  if (userData.user) {
+    const { data: staffRows } = await supabase
+      .from("staff")
+      .select("shop_id, created_at")
+      .eq("user_id", userData.user.id)
+      .eq("role", "owner")
+      .eq("active", true)
+      .order("created_at", { ascending: true })
+      .limit(1);
+    const shopId = staffRows?.[0]?.shop_id;
+    if (shopId) {
+      const { data: shopRows } = await supabase
+        .from("shops")
+        .select("slug")
+        .eq("id", shopId)
+        .limit(1);
+      ownerSlug = shopRows?.[0]?.slug ?? null;
+    }
+  }
+
+  return (
+    <div className="mt-6 grid grid-cols-2 gap-3">
+      <Link href="/mes-cartes" className={PRIMARY_BUTTON}>
+        Mes cartes
+      </Link>
+      {ownerSlug ? (
+        <Link
+          href={`/staff/${encodeURIComponent(ownerSlug)}`}
+          className="block rounded-2xl bg-emerald-600 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]"
+        >
+          Gérer ma boutique
+        </Link>
+      ) : (
+        <a
+          href="https://wa.me/213542660114"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="block rounded-2xl bg-emerald-600 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]"
+        >
+          WhatsApp : 0542660114
+        </a>
+      )}
+    </div>
+  );
+}
+
+function HomeActionsFallback() {
+  return (
+    <div className="mt-6 grid grid-cols-2 gap-3">
+      <Link href="/mes-cartes" className={PRIMARY_BUTTON}>
+        Mes cartes
+      </Link>
+      <a
+        href="https://wa.me/213542660114"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="block rounded-2xl bg-emerald-600 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]"
+      >
+        WhatsApp : 0542660114
+      </a>
+    </div>
+  );
+}
 
 export default function Home() {
   return (
@@ -30,12 +106,9 @@ export default function Home() {
             équipe.
           </li>
         </ul>
-        <Link
-          href="/mes-cartes"
-          className="mt-6 block rounded-2xl bg-slate-900 px-5 py-4 text-center text-base font-semibold text-white transition active:scale-[0.99]"
-        >
-          Mes cartes
-        </Link>
+        <Suspense fallback={<HomeActionsFallback />}>
+          <HomeActions />
+        </Suspense>
         <p className="mt-4 text-sm text-slate-500">
           Un lien de boutique vous a été partagé ? Ouvrez-le directement pour
           accéder à votre carte.
