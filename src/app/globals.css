@@ -219,3 +219,19 @@
     display: none !important;
   }
 }
+
+
+/* Shared visual polish */
+:root { color-scheme: light; }
+html { scroll-behavior: smooth; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid rgb(16 185 129 / .45);
+  outline-offset: 3px;
+}
+::selection { background: rgb(16 185 129 / .22); }
+.dark .bg-white\/95 { background-color: rgb(15 23 42 / .92); }
+.dark .bg-white { background-color: #172536; }
+.dark .bg-slate-900 { background-color: #10251f; }
+.dark .border-slate-200, .dark .border-slate-100 { border-color: #263b4a; }
