@@ -232,7 +232,7 @@ export function CardScreen({
   }
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 pb-28 pt-4">
+    <div className="mx-auto min-h-dvh w-full max-w-md bg-[#f4f8f6] px-4 pb-28 pt-5 dark:bg-[#0b1720]">
       <div className="mb-3 flex items-center justify-between gap-2">
         <Link
           href="/mes-cartes"
@@ -253,7 +253,7 @@ export function CardScreen({
         </div>
       </div>
 
-      <header className="text-center">
+      <header className="rounded-3xl border border-white bg-white/80 px-4 py-5 text-center shadow-sm dark:border-slate-700 dark:bg-slate-900/70">
         <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
           Carte de fidélité
         </p>
@@ -261,15 +261,15 @@ export function CardScreen({
         <p className="mt-1 text-xs text-slate-500">{card.name}</p>
       </header>
 
-      <section className="mt-4 rounded-3xl bg-slate-900 p-5 text-white shadow-sm">
+      <section className="relative mt-4 overflow-hidden rounded-[2rem] bg-gradient-to-br from-[#102c25] via-[#123c31] to-emerald-700 p-5 text-white shadow-xl shadow-emerald-950/15">
         <p className="text-center text-xs font-semibold uppercase tracking-wider text-slate-400">
           Mes points
         </p>
-        <p className="mt-1 text-center text-6xl font-bold tabular-nums">
+        <p className="mt-1 text-center text-7xl font-black tracking-tight tabular-nums">
           {card.balance}
         </p>
 
-        <div className="keep-light mt-5 flex flex-col items-center rounded-2xl bg-white p-4 text-slate-900">
+        <div className="keep-light mt-5 flex flex-col items-center rounded-3xl bg-white p-5 text-slate-900 shadow-inner">
           <QrCode value={`c:${card.card_code}`} className="h-52 w-52" />
           <p className="mt-3 text-xs font-semibold uppercase tracking-widest text-slate-500">
             Carte de fidélité
@@ -283,7 +283,7 @@ export function CardScreen({
           type="button"
           onClick={startRedeem}
           disabled={tokenBusy}
-          className="mt-5 w-full rounded-2xl bg-emerald-500 px-5 py-5 text-lg font-bold text-white transition active:scale-[0.99] disabled:opacity-60"
+          className="mt-5 w-full rounded-2xl bg-white px-5 py-4 text-base font-extrabold text-emerald-900 shadow-lg transition hover:bg-emerald-50 active:scale-[0.99] disabled:opacity-60"
         >
           {tokenBusy ? "Préparation…" : "Utiliser mes points"}
         </button>
@@ -299,20 +299,20 @@ export function CardScreen({
       </section>
 
       <section className="mt-6">
-        <h2 className="text-sm font-bold text-slate-700">Récompenses</h2>
+        <div className="mb-3 flex items-end justify-between"><div><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-700 dark:text-emerald-400">À débloquer</p><h2 className="mt-1 text-lg font-black tracking-tight text-slate-900 dark:text-white">Récompenses</h2></div><span className="text-xs font-semibold text-slate-500">{rewards.length} offre{rewards.length > 1 ? "s" : ""}</span></div>
         {rewards.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">
             Aucune récompense pour le moment.
           </p>
         ) : (
-          <ul className="mt-2 divide-y divide-slate-200 rounded-2xl bg-white shadow-sm">
+          <ul className="mt-2 divide-y divide-slate-100 rounded-3xl border border-white bg-white shadow-sm dark:divide-slate-700 dark:border-slate-700 dark:bg-slate-900">
             {rewards.map((reward) => {
               const missing = reward.cost - card.balance;
               const available = missing <= 0;
               return (
                 <li
                   key={reward.id}
-                  className="flex items-center justify-between gap-3 px-4 py-3.5"
+                  className="flex items-center justify-between gap-3 px-4 py-4"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-base font-medium">
